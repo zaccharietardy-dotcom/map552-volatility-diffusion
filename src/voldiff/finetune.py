@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import math
+import time
 
 import torch
 import torch.nn.functional as F
@@ -38,8 +39,8 @@ def add_lora(module: nn.Module, rank: int = 8) -> None:
             add_lora(child, rank)
 
 
-def finetune(diff, past, mean, std, cfg: dict, log=print):
-    """Return a fine-tuned copy of diff.
+def finetune(diff, past, mean, std, cfg: dict, path, log=print, max_seconds: float = math.inf):
+    """Fine-tune a copy of diff. Returns (model, history, done) and resumes from path.
 
     Each step samples tomorrow's surface through the full reverse chain, differentiates the
     penalty L through it, and adds the exact path KL to the frozen model,
@@ -60,9 +61,13 @@ def finetune(diff, past, mean, std, cfg: dict, log=print):
     mean = torch.as_tensor(mean[:N_GRID], dtype=torch.float32, device=dev)
     std = torch.as_tensor(std[:N_GRID], dtype=torch.float32, device=dev)
     physical = cfg.get("reward_space", "physical") == "physical"
-    torch.manual_seed(cfg["seed"])
-    history = []
-    for step in range(cfg["steps"]):
+    history, t0 = [], time.time()
+    if path.exists():
+        ck = torch.load(path, map_location=dev, weights_only=False)
+        model.load_state_dict(ck["model"]), opt.load_state_dict(ck["opt"])
+        history = ck["history"]
+    torch.manual_seed(cfg["seed"] + len(history))
+    for step in range(len(history), cfg["steps"]):
         c = past[torch.randint(0, len(past), (cfg["batch"],), device=dev)]
         cache = model.net.encode(c)
         with torch.no_grad():
@@ -90,8 +95,11 @@ def finetune(diff, past, mean, std, cfg: dict, log=print):
             real = penalty_torch(z * std + mean).mean()
         history.append((step, float(real), float(kl)))
         if step % max(1, cfg["steps"] // 10) == 0:
-            log(f"ft step {step:4d}  penalty {float(real):.5f}  kl {float(kl):.5f}")
-    return model, history
+            log(f"ft step {step:4d}  penalty {float(real):.5f}  kl {float(kl):.5f}  {time.time() - t0:.0f}s")
+        if time.time() - t0 > max_seconds or step == cfg["steps"] - 1:
+            torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "history": history}, path)
+            break
+    return model, history, len(history) >= cfg["steps"]
 
 
 def merge_lora(module: nn.Module) -> nn.Module:

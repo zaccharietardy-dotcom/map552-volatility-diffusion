@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from dataclasses import asdict
 from pathlib import Path
 
@@ -105,33 +106,49 @@ class Run:
         print("complete" if done else "partial")
         return done
 
-    def finetune(self, tag: str):
+    def finetune(self, tag: str, max_seconds: float):
         """tag = base_0_ft-physical, base_0_ft-standardised, ..."""
         base, space = tag.split("_ft-")
         sc, w = self.scaled()
         cfg = self.cfg["finetune"] | {"seed": int(base.split("_")[1]), "reward_space": space}
-        model, hist = finetune(self.load(base), w["train"][0], sc.mean, sc.std, cfg)
-        merge_lora(model.net)
-        torch.save({"best_model": model.state_dict()}, self.path(tag))
+        if self.path(tag).exists():
+            return True
+        model, hist, done = finetune(self.load(base), w["train"][0], sc.mean, sc.std, cfg,
+                                     self.dir / f"{tag}.partial.pt", max_seconds=max_seconds)
         pd.DataFrame(hist, columns=["step", "penalty", "kl"]).to_csv(self.out / f"ft_{tag}.csv", index=False)
+        if done:
+            merge_lora(model.net)
+            torch.save({"best_model": model.state_dict()}, self.path(tag))
+        print("complete" if done else "partial")
+        return done
 
     # ---- scenarios --------------------------------------------------------------------
     @torch.no_grad()
-    def sample(self, tag: str, steps: int | None = None):
-        """Next-day scenarios for every test date with a full history. 2n draws per date."""
+    def sample(self, tag: str, max_seconds: float, steps: int | None = None):
+        """Next-day scenarios for every test date with a full history. 2n draws per date.
+
+        One file per test path. Existing files are kept, so the stage can be resumed.
+        """
         s, diff, (sc, _) = self.cfg["sample"], self.load(tag), self.scaled()
-        dev, steps = device(), steps or s.get("steps")
-        torch.manual_seed(777)
+        dev, steps, t0 = device(), steps or s.get("steps"), time.time()
         name = tag if steps == s.get("steps") else f"{tag}@{steps}"
         for i, mk in enumerate(self.tests()):
+            file = self.dir / f"scen_{name}_{i}.npz"
+            if file.exists():
+                continue
+            if time.time() - t0 > max_seconds:
+                print("partial")
+                return False
+            torch.manual_seed(777 + i)
             past, _ = windows(sc.transform(to_state(mk.ret, mk.noisy)))
             r, x = [], []
             for b in range(0, len(past), s["batch"]):
                 z = diff.sample(torch.as_tensor(past[b : b + s["batch"]]).to(dev), 2 * s["n"], steps)
                 a, c = from_state(sc.inverse(z.cpu().numpy()))
                 r.append(a.astype(np.float32)), x.append(c.astype(np.float32))
-            np.savez(self.dir / f"scen_{name}_{i}.npz", ret=np.concatenate(r), log_iv=np.concatenate(x))
-        print("sampled", name)
+            np.savez(file, ret=np.concatenate(r), log_iv=np.concatenate(x))
+            print("sampled", name, i, f"{time.time() - t0:.0f}s", flush=True)
+        return True
 
     @torch.no_grad()
     def rollout(self, tag: str, days: int = 20, paths: int = 64):
@@ -270,11 +287,10 @@ def main():
         run.law(a.tags)
     else:
         for tag in a.tags:
-            if a.stage == "train":
-                if not run.train(tag, a.max_seconds):
+            if a.stage in ("train", "finetune", "sample"):
+                extra = (a.steps,) if a.stage == "sample" else ()
+                if not getattr(run, a.stage)(tag, a.max_seconds, *extra):
                     raise SystemExit(75)  # partial: run the same command again to resume
-            elif a.stage == "sample":
-                run.sample(tag, a.steps)
             else:
                 getattr(run, a.stage)(tag)
 
