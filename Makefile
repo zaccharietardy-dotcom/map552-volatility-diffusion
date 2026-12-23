@@ -1,4 +1,4 @@
-# make fast   : whole pipeline in small, about one minute on a laptop CPU (numbers have no meaning)
+# make fast   : whole pipeline in small, about five minutes on a CPU (numbers have no meaning)
 # make full   : everything behind the report, from scratch (GPU, several hours)
 # make figures: every figure and table, from saved outputs. One target per figure below.
 CONFIG ?= configs/full.yaml
@@ -17,6 +17,11 @@ REFS   := $(foreach r,pca-var historical oracle,$(r) $(r)_1 $(r)_2)
 MAINS  := $(foreach v,$(JUDGED),$(foreach s,$(SEEDS),$(v)_$(s)))
 
 .PHONY: slides setup test lint toy data sweep train finetune sample evaluate figures full fast notebook report $(addprefix fig-,$(FIGS) toy sweep)
+
+# The stages depend on each other: never run them in parallel, even with make -j.
+.NOTPARALLEL:
+# Fixed creation date written inside the PDF files, so that a rebuilt figure is identical to the committed one.
+export SOURCE_DATE_EPOCH := 1797980400
 
 setup:
 	uv sync
@@ -70,6 +75,9 @@ full: toy data sweep train finetune sample evaluate figures
 
 fast:
 	$(MAKE) data train finetune sample evaluate $(addprefix fig-,$(FIGS)) CONFIG=configs/fast.yaml SEEDS=0
+
+notebook:
+	uv run jupyter nbconvert --to notebook --execute --inplace notebooks/main.ipynb
 
 report:
 	cd report && tectonic main.tex && tectonic supplement.tex

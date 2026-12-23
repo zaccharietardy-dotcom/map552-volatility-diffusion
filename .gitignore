@@ -8,6 +8,7 @@ runs/
 data/
 *.pt
 *.npz
+!results/full/*.npz
 .DS_Store
 ._*
 report/*.aux
