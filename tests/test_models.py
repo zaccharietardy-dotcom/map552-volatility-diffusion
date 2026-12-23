@@ -98,7 +98,7 @@ def test_lasso_matches_reference_solver():
         ph = prev[0] + z[1:5] - z[5:]
         return ((y[0] - z[0] - x[0] @ ph) ** 2).mean() + (th[0] * (z[1:5] + z[5:])).sum()
 
-    ref = minimize(f, np.zeros(9), bounds=[(None, None)] + [(0, None)] * 8, options=dict(maxiter=5000, ftol=1e-14))
+    ref = minimize(f, np.zeros(9), bounds=[(None, None)] + [(0, None)] * 8, options={"maxiter": 5000, "ftol": 1e-14})
     got = ((y[0] - a - x[0] @ phi[0]) ** 2).mean() + (th[0] * np.abs(phi[0] - prev[0])).sum()
     assert got <= ref.fun + 1e-6
 

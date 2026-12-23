@@ -1,0 +1,172 @@
+\section{Proofs}\label{app:proofs}
+
+Notation: $\alpha_u=\exp(-\tfrac12\int_0^u g(r)\,dr)$, $\beta_u^2=1-\alpha_u^2$, and $c$ is the observed
+history. We drop $c$ when it plays no role. $p_u$ is the density of $Z_u$ given $c$.
+
+\subsection{Forward transition}
+
+\begin{proposition}\label{prop:ou}
+If $dZ_u=-\tfrac12 g(u)Z_u\,du+\sqrt{g(u)}\,dW_u$, then $Z_u\mid Z_0\sim N(\alpha_uZ_0,\beta_u^2I)$.
+\end{proposition}
+\begin{proof}
+\emph{Step 1: remove the drift.} Let $Y_u=Z_u/\alpha_u$. Since $d(1/\alpha_u)=\tfrac12 g(u)/\alpha_u\,du$,
+the drift terms cancel in the product rule, which leaves $dY_u=\alpha_u^{-1}\sqrt{g(u)}\,dW_u$.
+
+\emph{Step 2: integrate.} This gives $Z_u=\alpha_uZ_0+\alpha_u\int_0^u\alpha_r^{-1}\sqrt{g(r)}\,dW_r$.
+The integrand is deterministic, so the integral is a centred Gaussian vector independent of $Z_0$.
+
+\emph{Step 3: compute the variance.} By It\^o's isometry, each coordinate of the noise term has variance
+\[
+\alpha_u^2\int_0^u g(r)\,e^{\int_0^r g}\,dr=\alpha_u^2\bigl(e^{\int_0^u g}-1\bigr)
+=\alpha_u^2(\alpha_u^{-2}-1)=1-\alpha_u^2.\qedhere
+\]
+\end{proof}
+
+\subsection{Time reversal}
+
+\begin{proposition}\label{prop:reverse}
+Assume that $p_u$ is positive, smooth and decays fast enough, and that the Fokker--Planck equation below has a
+unique solution. Let $\bar Z$ solve
+$d\bar Z_u=g(T-u)\bigl[\tfrac12\bar Z_u+\nabla\log p_{T-u}(\bar Z_u)\bigr]du+\sqrt{g(T-u)}\,d\bar W_u$
+with $\bar Z_0\sim p_T$. Then $\bar Z_u$ has density $p_{T-u}$ for every $u$. In particular
+$\bar Z_T\sim p_0$.
+\end{proposition}
+\begin{proof}
+\emph{Step 1: forward equation.} The density of $Z$ solves
+$\partial_up_u=\tfrac12g(u)\,\nabla\!\cdot(zp_u)+\tfrac12g(u)\,\Delta p_u$.
+
+\emph{Step 2: reverse the clock.} Let $q_u=p_{T-u}$ and $\gamma=g(T-u)$. The sign of the time derivative changes:
+$\partial_uq_u=-\tfrac12\gamma\,\nabla\!\cdot(zq_u)-\tfrac12\gamma\,\Delta q_u$.
+
+\emph{Step 3: write the equation of $\bar Z$.} With drift $\gamma(\tfrac12z+\nabla\log q_u)$, a density
+$\rho_u$ of $\bar Z_u$ solves
+$\partial_u\rho_u=-\gamma\nabla\!\cdot\bigl(\tfrac12z\rho_u+\rho_u\nabla\log q_u\bigr)+\tfrac12\gamma\Delta\rho_u$.
+
+\emph{Step 4: check that $\rho=q$ is a solution.} Since $q\nabla\log q=\nabla q$, its divergence is
+$\Delta q$. The right-hand side becomes $-\tfrac12\gamma\nabla\!\cdot(zq_u)-\gamma\Delta q_u+\tfrac12\gamma\Delta q_u$,
+which is Step 2. Both densities start from $p_T$, so uniqueness gives $\rho_u=q_u$.
+\end{proof}
+This proves equality of the law at each time, which is all that sampling needs. Equality of the laws of the
+whole paths is due to Anderson~\cite{anderson1982}.
+
+\subsection{Denoising score matching}
+
+\begin{proposition}\label{prop:dsm}
+For every square-integrable $s$,
+\[
+\mathbb E\,\bigl|s(Z_u)-\nabla\log p_u(Z_u)\bigr|^2
+=\mathbb E\,\Bigl|s(Z_u)-\tfrac{\alpha_uZ_0-Z_u}{\beta_u^2}\Bigr|^2+C_u ,
+\]
+where $C_u$ does not depend on $s$. The minimiser of the right-hand side is therefore the true score.
+\end{proposition}
+\begin{proof}
+\emph{Step 1: identify the target.} By \propref{prop:ou}, the transition density $p_{u|0}(z|z_0)$ is Gaussian,
+hence $\nabla_z\log p_{u|0}(z|z_0)=(\alpha_uz_0-z)/\beta_u^2$.
+
+\emph{Step 2: expand both squares.} The term $\mathbb E|s(Z_u)|^2$ is common and the squares of the targets do
+not involve $s$. Only the cross terms must be compared.
+
+\emph{Step 3: the cross terms agree.} Since $p_u(z)=\int p_{u|0}(z|z_0)p_0(z_0)\,dz_0$,
+\[
+\mathbb E\bigl[s(Z_u)\!\cdot\!\nabla\log p_u(Z_u)\bigr]=\int s\cdot\nabla p_u\,dz
+=\iint s(z)\cdot\nabla_z\log p_{u|0}(z|z_0)\,p_{u|0}(z|z_0)p_0(z_0)\,dz_0dz ,
+\]
+which is $\mathbb E[s(Z_u)\cdot\nabla_z\log p_{u|0}(Z_u|Z_0)]$.
+\end{proof}
+
+\subsection{Three network outputs, one loss}
+
+Write $Z_u=\alpha_uZ_0+\beta_u\varepsilon$ with $\varepsilon\sim N(0,I)$, and define $v=\alpha_u\varepsilon-\beta_uZ_0$.
+A network can output an estimate of $Z_0$, of $\varepsilon$ or of $v$. Each one gives the other two and the score.
+
+\begin{proposition}\label{prop:param}
+The estimates built from the same score satisfy
+\[
+\beta_u^2\,\Bigl|\hat s-\tfrac{\alpha_uZ_0-Z_u}{\beta_u^2}\Bigr|^2=|\hat\varepsilon-\varepsilon|^2
+=\frac{\alpha_u^2}{\beta_u^2}\,|\hat Z_0-Z_0|^2=\alpha_u^2\,|\hat v-v|^2 .
+\]
+\end{proposition}
+\begin{proof}
+\emph{Step 1: score and noise.} The target is $-\varepsilon/\beta_u$ and $\hat s=-\hat\varepsilon/\beta_u$ by definition.
+
+\emph{Step 2: noise and data.} $\hat\varepsilon=(Z_u-\alpha_u\hat Z_0)/\beta_u$, hence
+$\hat\varepsilon-\varepsilon=-(\alpha_u/\beta_u)(\hat Z_0-Z_0)$.
+
+\emph{Step 3: noise and $v$.} $\alpha_uv+\beta_uZ_u=(\alpha_u^2+\beta_u^2)\varepsilon=\varepsilon$, hence
+$\hat\varepsilon-\varepsilon=\alpha_u(\hat v-v)$.
+\end{proof}
+The three losses are equal but not equally easy to minimise. At the smallest noise level of the usual cosine
+schedule, $\beta\approx0.016$. A network that outputs $\hat Z_0$ sees its error multiplied by
+$\alpha/\beta\approx63$, against at most $1$ for $v$. With the authors' offset, $\beta\approx0.1$ and the factor is $10$.
+
+\subsection{What the last sampling step removes}
+
+The standard sampler ends with $\hat Z=\mathbb E[Z_0\mid Z_{u_1}]$, where $u_1$ is the smallest noise level.
+\begin{proposition}\label{prop:last}
+If $Z_0\sim N(0,\sigma^2)$ in some direction, then even a perfect network returns a sample with variance
+$\sigma^2\cdot\dfrac{\alpha^2\sigma^2}{\alpha^2\sigma^2+\beta^2}$, where $\alpha,\beta$ are taken at $u_1$.
+\end{proposition}
+\begin{proof}
+$(Z_0,Z_{u_1})$ is Gaussian, so $\mathbb E[Z_0|Z_{u_1}]=\kappa Z_{u_1}$ with
+$\kappa=\alpha\sigma^2/(\alpha^2\sigma^2+\beta^2)$. Its variance is
+$\kappa^2(\alpha^2\sigma^2+\beta^2)=\alpha^2\sigma^4/(\alpha^2\sigma^2+\beta^2)$.
+\end{proof}
+For example, take a direction of standard deviation $\sigma=0.05$ in standardised units. With $\beta=0.016$ the
+sampler keeps $95\,\%$ of this standard deviation. With $\beta=0.1$ it keeps $45\,\%$ of it. The sampler then acts as a smoother.
+
+\subsection{KL penalty of the fine-tuning}
+
+\begin{proposition}\label{prop:kl}
+Let $P$ and $Q$ be two reverse chains with the same start and Gaussian steps
+$N(\mu_k(x),\sigma_k^2I)$ and $N(\mu'_k(x),\sigma_k^2I)$. Then
+$\mathrm{KL}(P\|Q)=\sum_k\mathbb E_P\,|\mu_k(X_k)-\mu'_k(X_k)|^2/(2\sigma_k^2)$, and the KL divergence between the
+two generated laws is at most this value.
+\end{proposition}
+\begin{proof}
+\emph{Step 1: chain rule.} The densities factorise along the chain and the initial laws cancel, so
+$\log\frac{dP}{dQ}$ is a sum over steps. Its expectation is
+$\sum_k\mathbb E_P\bigl[\mathrm{KL}(N(\mu_k,\sigma_k^2I)\|N(\mu_k',\sigma_k^2I))\bigr]$.
+
+\emph{Step 2: one step.} For $X=\mu+\sigma\xi$ with $\xi\sim N(0,I)$, the log-ratio of the two Gaussians is
+$\bigl(|\mu-\mu'|^2+2\sigma\,\xi\cdot(\mu-\mu')\bigr)/(2\sigma^2)$. The second term has zero mean.
+
+\emph{Step 3: generated law.} The sample is a function of the path, and a function cannot increase the KL
+divergence (data-processing inequality).
+\end{proof}
+
+\subsection{Entropic reweighting}
+
+Let $x_1,\dots,x_N\in\mathbb R^d$ be the scenario price changes, $m(w)=\sum_kw_kx_k$ and $\eta_i>0$.
+Define $\Lambda(\lambda)=\log\frac1N\sum_ke^{\lambda\cdot x_k}$ and
+$F(\lambda)=\Lambda(\lambda)+\tfrac12\sum_i\eta_i\lambda_i^2$.
+
+\begin{proposition}\label{prop:dual}
+The problem $\min_w\ \mathrm{KL}(w\|\tfrac1N)+\sum_i m_i(w)^2/(2\eta_i)$ over the simplex has the unique solution
+$w_k\propto e^{\lambda^*\cdot x_k}$, where $\lambda^*$ is the unique minimiser of $F$.
+\end{proposition}
+\begin{proof}
+\emph{Step 1: a lower bound for every $w$ and $\lambda$.} Let $w^\lambda_k=e^{\lambda\cdot x_k-\Lambda(\lambda)}/N$. Then
+$0\le\mathrm{KL}(w\|w^\lambda)=\mathrm{KL}(w\|\tfrac1N)-\lambda\cdot m(w)+\Lambda(\lambda)$. Moreover
+$\tfrac{m_i^2}{2\eta_i}+\lambda_im_i+\tfrac{\eta_i\lambda_i^2}2=\tfrac{(m_i+\eta_i\lambda_i)^2}{2\eta_i}\ge0$.
+The sum of these inequalities says that the objective is at least $-F(\lambda)$.
+
+\emph{Step 2: the minimiser of $F$.} $\Lambda$ is convex, since its Hessian is the covariance of $x$ under $w^\lambda$.
+The quadratic term makes $F$ strictly convex, and $\Lambda(\lambda)\ge\lambda\cdot\bar x$ (Jensen) makes it coercive. So $\lambda^*$ exists
+and is unique. It satisfies $\nabla F=m(w^{\lambda^*})+\eta\lambda^*=0$.
+
+\emph{Step 3: equality.} At $w=w^{\lambda^*}$ and $\lambda=\lambda^*$ both inequalities of Step 1 are equalities. The bound is
+reached, so $w^{\lambda^*}$ is optimal. Any other optimal $w$ must also have $\mathrm{KL}(w\|w^{\lambda^*})=0$, hence it is the same.
+\end{proof}
+
+\begin{proposition}\label{prop:ftap}
+There are weights $w_k>0$ with $\sum_kw_kx_k=0$ if and only if there is no arbitrage on the scenarios: no
+$\varphi$ with $\varphi\cdot x_k\ge0$ for all $k$ and $\varphi\cdot x_k>0$ for some $k$.
+\end{proposition}
+\begin{proof}
+\emph{Weights exclude arbitrage.} If such a $\varphi$ existed, then $0=\varphi\cdot\sum_kw_kx_k=\sum_kw_k\,\varphi\cdot x_k>0$.
+
+\emph{No arbitrage gives weights.} The set $C=\{\sum_kw_kx_k:\ w_k>0\}$ is convex. If $0\notin C$, the separation
+theorem in finite dimension gives $\varphi$ with $\varphi\cdot y\ge0$ on $C$, not identically zero on $C$. Letting all
+weights but one tend to $0$ gives $\varphi\cdot x_k\ge0$ for each $k$. As $\varphi$ is not zero on all of $C$, some
+$\varphi\cdot x_k$ is positive. This is an arbitrage, a contradiction. So $0\in C$, and the weights can be normalised.
+\end{proof}

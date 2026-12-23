@@ -1,0 +1,64 @@
+# make fast   : whole pipeline in small, about one minute on a laptop CPU (numbers have no meaning)
+# make full   : everything behind the report, from scratch (GPU, several hours)
+# make figures: every figure and table, from saved outputs. One target per figure below.
+CONFIG ?= configs/full.yaml
+SEEDS  ?= 0 1 2
+PY     := uv run python
+RUN    := $(PY) -m voldiff.pipeline
+FIGS   := market trajectory rollout arbitrage hedging reweighting loss tables
+
+BASE   := $(foreach s,$(SEEDS),base_$(s))
+MODELS := $(BASE) $(foreach s,$(SEEDS),s10_$(s))
+TUNED  := $(foreach s,$(SEEDS),base_$(s)_ft-physical base_$(s)_ft-standardised)
+GEN    := $(MODELS) $(TUNED)
+SCEN   := pca-var oracle $(GEN)
+
+.PHONY: setup test lint toy data train finetune sample evaluate figures full fast notebook report $(addprefix fig-,$(FIGS) toy)
+
+setup:
+	uv sync
+
+test:
+	uv run pytest -n 4
+
+lint:
+	uv run ruff check .
+
+# --- experiments, in order ------------------------------------------------------------
+toy:
+	$(PY) scripts/toy.py
+
+data:
+	$(RUN) data --config $(CONFIG)
+
+train:
+	$(RUN) train --config $(CONFIG) --tags $(MODELS)
+
+finetune:
+	$(RUN) finetune --config $(CONFIG) --tags $(TUNED)
+
+sample:
+	$(RUN) sample --config $(CONFIG) --tags $(GEN)
+	$(RUN) rollout --config $(CONFIG) --tags base_0
+
+evaluate:
+	$(RUN) law --config $(CONFIG) --tags pca-var $(GEN)
+	$(RUN) hedge --config $(CONFIG) --tags unhedged delta delta-vega oracle-exact $(SCEN) $(addsuffix +rw,$(SCEN))
+	$(RUN) table --config $(CONFIG)
+
+# --- figures and tables ---------------------------------------------------------------
+fig-toy:
+	$(PY) scripts/figures.py toy
+
+$(addprefix fig-,$(FIGS)):
+	$(PY) scripts/figures.py $(@:fig-%=%) --config $(CONFIG)
+
+figures: fig-toy $(addprefix fig-,$(FIGS))
+
+full: toy data train finetune sample evaluate figures
+
+fast:
+	$(MAKE) data train finetune sample evaluate $(addprefix fig-,$(FIGS)) CONFIG=configs/fast.yaml SEEDS=0
+
+report:
+	cd report && tectonic main.tex

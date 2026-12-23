@@ -212,10 +212,10 @@ class Run:
                 for f, g in feats.items():
                     a, b, y = g(r, x), g(rt, xt), g(mk.ret[d + 1], mk.noisy[d + 1])
                     sd = b.std(1)
-                    rows.append(dict(model=tag, path=i, feature=f, w1=(w1(a, b) / sd).mean(),
-                                     bias=((a.mean(1) - b.mean(1)) / sd).mean(), sd_ratio=(a.std(1) / sd).mean(),
-                                     crps=crps(a, y).mean() / b.std(), corr_ret=np.mean(
-                                         [np.corrcoef(a[k], r[k])[0, 1] for k in range(len(a))])))
+                    rows.append({"model": tag, "path": i, "feature": f, "w1": (w1(a, b) / sd).mean(),
+                                     "bias": ((a.mean(1) - b.mean(1)) / sd).mean(), "sd_ratio": (a.std(1) / sd).mean(),
+                                     "crps": crps(a, y).mean() / b.std(), "corr_ret": np.mean(
+                                         [np.corrcoef(a[k], r[k])[0, 1] for k in range(len(a))])})
                 pen = penalties(x[:, :10].reshape(-1, N_GRID))
                 arb.append(pd.DataFrame(pen).assign(model=tag, path=i))
         tr = penalties(self.market("train").noisy)
@@ -257,8 +257,8 @@ class Run:
             for j, m0 in enumerate(m0s):
                 err = {k: (v[kind] if j == 0 else v[kind][:, j - 1 : j]) for k, v in data.items()}
                 boot = episode_bootstrap(err, self.cfg["eval"]["n_boot"], np.random.default_rng(6000))
-                for k in err:
-                    st, row = error_stats(err[k]), dict(kind=kind, m0=m0, method=k)
+                for k, x in err.items():
+                    st, row = error_stats(x), {"kind": kind, "m0": m0, "method": k}
                     for s, val in st.items():
                         lo, hi = np.percentile(boot[k][s], [2.5, 97.5])
                         row |= {s: val, f"{s}_lo": lo, f"{s}_hi": hi}
@@ -280,7 +280,7 @@ def main():
     ap.add_argument("--steps", type=int)
     ap.add_argument("--max-seconds", type=float, default=float("inf"))
     a = ap.parse_args()
-    run = Run(a.config)
+    run, t0 = Run(a.config), time.time()
     if a.stage in ("data", "table"):
         getattr(run, a.stage)()
     elif a.stage == "law":
@@ -289,7 +289,8 @@ def main():
         for tag in a.tags:
             if a.stage in ("train", "finetune", "sample"):
                 extra = (a.steps,) if a.stage == "sample" else ()
-                if not getattr(run, a.stage)(tag, a.max_seconds, *extra):
+                left = a.max_seconds - (time.time() - t0)  # one budget for all tags
+                if left <= 0 or not getattr(run, a.stage)(tag, left, *extra):
                     raise SystemExit(75)  # partial: run the same command again to resume
             else:
                 getattr(run, a.stage)(tag)

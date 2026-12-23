@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from voldiff.pipeline import Run
-from voldiff.surface import M_GRID, N_M, N_TAU, TAU_GRID, bs_price
+from voldiff.surface import M_GRID, N_M, N_TAU, TAU_GRID
 
 BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN, VIOLET, RED = (
     "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
@@ -122,7 +122,7 @@ def rollout(run):
     k, days = 3 * N_M + 5, np.arange(1, gen.shape[1] + 1)
     fig, ax = plt.subplots(1, 2, figsize=(6.6, 2.3))
     n = len(gen) // 8
-    v = lambda a: 100 * np.exp(a.reshape(8, n, *a.shape[1:])[..., k])  # noqa: E731
+    v = lambda a: 100 * np.exp(a.reshape(8, n, *a.shape[1:])[..., k])
     for a, c, lab in ((true, MUTED, "true law"), (gen, BLUE, "AD-Seq-Vol")):
         q = np.quantile(v(a)[4], [0.05, 0.5, 0.95], axis=0)
         ax[0].fill_between(days, q[0], q[2], color=c, alpha=0.18, lw=0)
@@ -238,7 +238,7 @@ def tables(run):
                 if (f, rw) not in r.index:
                     continue
                 q = r.loc[(f, rw)]
-                ci = lambda s: f"{q[s]:.2f} {{\\scriptsize[{q[s + '_lo']:.1f}, {q[s + '_hi']:.1f}]}}"  # noqa: B023, E731
+                ci = lambda s: f"{q[s]:.2f} {{\\scriptsize[{q[s + '_lo']:.1f}, {q[s + '_hi']:.1f}]}}"  # noqa: B023
                 rows.append(" & ".join([LABEL[f] + (" + reweighting" if rw else ""), f"{q['mean']:.2f}", f"{q['median']:.2f}",
                                         ci("std"), ci("var5"), f"{q['var2.5']:.2f}", ci("var1"), f"{q['n_inst']:.1f}"]) + r" \\")
         head = r"Method & Mean & Median & Std & 5\% VaR & 2.5\% VaR & 1\% VaR & Instr. \\"

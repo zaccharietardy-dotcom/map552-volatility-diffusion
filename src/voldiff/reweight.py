@@ -25,7 +25,7 @@ def entropic_weights(x, eta: float, quote_error=0.0, floor: float = 0.0, n_iter:
     whose price moves less than floor are scaled by floor: a worthless option must not
     impose a constraint made of rounding errors.
     """
-    b, n, d = x.shape
+    b, _n, d = x.shape
     s = np.maximum(x.std(1, keepdims=True), floor)
     z = x / np.where(s > 0, s, 1.0)
     lam = np.zeros((b, d))

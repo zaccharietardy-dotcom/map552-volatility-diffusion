@@ -161,8 +161,8 @@ def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_se
             if vl < state["best"]:
                 state["best"] = vl
                 best_model = {k: v.clone() for k, v in ema.state_dict().items()}
-            torch.save(dict(state=state, model=diff.state_dict(), ema=ema.state_dict(), opt=opt.state_dict(),
-                            best_model=best_model, cfg=cfg), path)
+            torch.save({"state": state, "model": diff.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(),
+                            "best_model": best_model, "cfg": cfg}, path)
             s, tr, vl = state["history"][-1]
             log(f"step {s:6d}  train {tr:.4f}  val {vl:.4f}  best {state['best']:.4f}  {time.time() - t0:.0f}s")
             if time.time() - t0 > max_seconds and state["step"] < cfg["steps"]:

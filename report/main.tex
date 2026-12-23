@@ -1,0 +1,153 @@
+\documentclass[a4paper]{article}
+\usepackage[a4paper, fancysections, titlepage]{polytechnique}
+\usepackage[english]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx, booktabs, array, float, caption, xcolor}
+\definecolor{linkblue}{RGB}{20,50,130}
+\hypersetup{colorlinks=true,linkcolor=linkblue,citecolor=linkblue,urlcolor=linkblue}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.7}
+\theoremstyle{plain}
+\newtheorem{proposition}{Proposition}
+\graphicspath{{figures/}}
+\newcommand{\figref}[1]{\hyperref[#1]{Figure~\ref*{#1}}}
+\newcommand{\tabref}[1]{\hyperref[#1]{Table~\ref*{#1}}}
+\newcommand{\secref}[1]{\hyperref[#1]{Section~\ref*{#1}}}
+\newcommand{\appref}[1]{\hyperref[#1]{Appendix~\ref*{#1}}}
+\newcommand{\propref}[1]{\hyperref[#1]{Proposition~\ref*{#1}}}
+
+\author{Zaccharie Tardy, [second member], [third member]}
+\date{January 2027}
+\title[Diffusion Models for Volatility Surfaces]{Diffusion Models for Volatility Surfaces, Checked Against a Known Law}
+\subtitle{MAP552 project 3b, based on Han, Zhang, Torres, Acero and Xu (2026)}
+
+\begin{document}
+\maketitle
+\pagenumbering{arabic}
+
+\begin{abstract}
+ABSTRACT-TODO
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+A trader who hedges an option book needs a law for tomorrow: how will the index and the whole implied-volatility
+surface move together, given what was seen so far? Han et al.~\cite{han2026} learn this conditional law with a
+diffusion model, draw scenarios from it, then choose the hedge that works best on these scenarios. On S\&P~500
+options they report smaller tail losses than delta, delta-vega and VolGAN~\cite{volgan} hedges.
+
+Their evidence has a blind spot. On real data the true law of tomorrow is unknown, so one cannot tell whether
+the model has learned it, nor whether a better law means a better hedge. We rebuild the method on a synthetic
+market where this law is known exactly. This lets us ask three questions. Does the model recover the conditional
+law? How far is its hedge from the hedge computed with the true law? Can we impose the absence of arbitrage from one
+day to the next, a direction that the authors leave open?
+
+\section{Model}\label{sec:model}
+
+\paragraph{State.} Day $t$ is described by the log-return $S_t$ of the index and by the log implied volatilities $X_t$ on a grid
+of $11$ moneyness levels ($0.6$ to $1.4$) and $9$ maturities (one day to one year). The goal is the law of
+$Z_0=(S_{t+1},X_{t+1})\in\mathbb R^{100}$ given the history $c$ of the last $21$ days.
+
+\paragraph{Diffusion.} Noise is added progressively to $Z_0$ by an Ornstein--Uhlenbeck process,
+\begin{equation}\label{eq:ou}
+dZ_u=-\tfrac12g(u)Z_u\,du+\sqrt{g(u)}\,dW_u,\qquad
+Z_u\mid Z_0\sim N\bigl(\alpha_uZ_0,\ \beta_u^2I\bigr),\quad \alpha_u^2+\beta_u^2=1,
+\end{equation}
+with $\alpha_u=\exp(-\frac12\int_0^ug)$ (\propref{prop:ou}). At $u=T$ almost nothing remains of $Z_0$. If $p_c(u,\cdot)$ is
+the density of $Z_u$ given $c$, the process run backwards solves
+\begin{equation}\label{eq:reverse}
+d\bar Z_u=g(T-u)\Bigl[\tfrac12\bar Z_u+\nabla\log p_c(T-u,\bar Z_u)\Bigr]du+\sqrt{g(T-u)}\,d\bar W_u ,
+\end{equation}
+and $\bar Z_T$ has the law of $Z_0$ given $c$ (\propref{prop:reverse}). Sampling therefore only requires the score $\nabla\log p_c$.
+
+\paragraph{Learning the score.} The score is an unknown function of $(u,z,c)$, but it is also the solution of a regression
+(\propref{prop:dsm}): it minimises
+\begin{equation}\label{eq:dsm}
+\min_s\ \int\mathbb E\Bigl|s(u,Z_u,c)-\frac{\alpha_uZ_0-Z_u}{\beta_u^2}\Bigr|^2\,\beta_u^2\,du .
+\end{equation}
+Example in dimension one: if $Z_0=2$, $\alpha_u=0.8$, $\beta_u=0.6$ and the noisy value is $Z_u=2.2$, the target is
+$(1.6-2.2)/0.36=-1.7$. The score points back towards the data. With the weight $\beta_u^2$, \eqref{eq:dsm} is the usual noise-prediction
+loss. A network may output $Z_0$, the noise or a mix $v$ of both: the loss is the same (\propref{prop:param}), but
+the numerical difficulty is not (\secref{sec:known}).
+
+\paragraph{Network.} Each past day is one token of a causal Transformer (width $256$, $8$ layers, $4$ heads, as in the paper). The
+candidate for tomorrow is one more token, which attends to the past and to itself. We encode the past once and share it
+between all scenarios and all $200$ denoising steps. A causal Transformer run on the $22$ tokens would give the same output for much more work.
+
+\paragraph{Static arbitrage and fine-tuning.} On one date, call prices must increase with maturity, decrease with strike and be convex in strike.
+The penalty $L=\ell_1+\ell_2+\ell_3$ sums the violations of these three rules over the grid. AD-Seq-Vol-FT fine-tunes the
+network with
+\begin{equation}\label{eq:ft}
+\min_\theta\ \mathbb E\,L(\hat Z^\theta)+0.1\cdot\mathrm{KL}\bigl(P^\theta\,\|\,P^{\text{pretrained}}\bigr),
+\end{equation}
+where the KL between the two reverse chains is an explicit sum of squares (\propref{prop:kl}). Only low-rank updates of the weights
+(LoRA, rank $8$) are trained.
+
+\paragraph{Hedging.} Given $N=100$ scenarios of the change $\Delta V$ of the target and $\Delta H^i$ of eight instruments, the hedge solves
+\begin{equation}\label{eq:lasso}
+\min_{A,\varphi}\ \frac1N\sum_{k=1}^N\Bigl(\Delta V^{(k)}-A-\sum_i\varphi^i\Delta H^{i,(k)}\Bigr)^2
++\alpha g_0\sum_ic^i\,\bigl|\varphi^i-\varphi^i_{\text{previous}}\bigr| ,
+\end{equation}
+where $c^i$ is half the bid-ask spread and $g_0$ is the initial value of the target. The absolute value keeps a position unchanged when trading it does not
+pay for its cost. The factor $\alpha$ is chosen by the Akaike criterion on the first day of the episode.
+
+\section{A market whose law is known}\label{sec:market}
+We simulate a Bates model~\cite{bates1996}: stochastic volatility with jumps,
+\[
+\frac{dS_t}{S_{t-}}=\sqrt{V_t}\,dB_t+(e^J-1)\,dN_t-\lambda\,\mathbb E[e^J-1]\,dt,\qquad
+dV_t=\kappa(\theta-V_t)\,dt+\xi\sqrt{V_t}\,dB'_t ,
+\]
+with $\kappa=5$, $\theta=0.03$, $\xi=0.33$, correlation $-0.7$, $\lambda=0.5$ jumps per year of size $J\sim N(-0.08,0.08^2)$. Rates are zero and the real-world and pricing
+measures are equal, so every traded price is a martingale. Without jumps (Heston model), $9$ to $14$ of the $99$ grid
+volatilities could not be computed on the dates we tested, because the prices are too close to zero. With jumps, all can.
+
+As the true surface depends only on $V_t$, tomorrow's law can be sampled exactly. We add a $2\,\%$ quote
+noise to each volatility. Without it no surface has any arbitrage, and the fine-tuning would have nothing to correct.
+We use $4\,600$ days for training, $600$ for validation and five test paths of $1\,200$ days. The first two sizes and the length of
+a test path are close to those of the paper.
+
+\section{Reproduction}\label{sec:repro}
+\subsection{A score known in closed form}\label{sec:known}
+RESULTS-TODO
+\subsection{Is the conditional law recovered?}\label{sec:law}
+RESULTS-TODO
+\subsection{Static arbitrage and fine-tuning}\label{sec:static}
+RESULTS-TODO
+\subsection{Hedging}\label{sec:hedging}
+RESULTS-TODO
+
+\section{Extension: no arbitrage from one day to the next}\label{sec:dynamic}
+The penalty $L$ judges each surface alone. A sequence of admissible surfaces can still be impossible to trade. Example: if the
+scenarios say that the index gains $1$ point on average while rates are zero, a LASSO hedge will try to earn this drift, which does not
+exist. We keep the trained model and change only the weights of its scenarios. With $x_k$ the price changes of the eight
+instruments in scenario $k$, scaled by their standard deviations, we solve
+\begin{equation}\label{eq:rw}
+\min_{w}\ \mathrm{KL}\bigl(w\,\|\,\tfrac1N\bigr)+\sum_i\frac1{2\eta_i}\Bigl(\sum_kw_kx_k^i\Bigr)^2 .
+\end{equation}
+The solution is $w_k\propto e^{\lambda\cdot x_k}$, where $\lambda\in\mathbb R^8$ minimises a smooth convex function
+(\propref{prop:dual}), which Newton's method solves at each date. This is a soft version of weighted Monte
+Carlo~\cite{avellaneda2001}. For $\eta\to0$, positive weights that cancel every mean change exist exactly when the scenarios contain no one-period
+arbitrage (\propref{prop:ftap}): this is the fundamental theorem of asset pricing on a finite set. We take
+$\eta_i=0.05+(\text{quote error of instrument }i)^2$, because a price known up to an error cannot be asked to be an exact martingale.
+RESULTS-TODO
+
+\section{Discussion}\label{sec:discussion}
+RESULTS-TODO
+
+\begin{thebibliography}{99}
+\bibitem{han2026} Y.~Han, J.~Y.~Zhang, M.~Torres, F.~Acero, R.~Xu. \emph{Diffusion models for dynamic volatility surface generation and data-driven hedging}. arXiv:2609.13402v4, 2026. Code: \url{https://github.com/yinbinhan/volatility-surface-simulation}.
+\bibitem{volgan} M.~Vuleti\'c, R.~Cont. VolGAN: a generative model for arbitrage-free implied volatility surfaces. \emph{Applied Mathematical Finance} 31(4), 203--238, 2024.
+\bibitem{cont2025} R.~Cont, M.~Vuleti\'c. \emph{Data-driven hedging with generative models}. SSRN 5282525, 2025.
+\bibitem{bates1996} D.~S.~Bates. Jumps and stochastic volatility: exchange rate processes implicit in Deutsche Mark options. \emph{Review of Financial Studies} 9(1), 69--107, 1996.
+\bibitem{anderson1982} B.~D.~O.~Anderson. Reverse-time diffusion equation models. \emph{Stochastic Processes and their Applications} 12(3), 313--326, 1982.
+\bibitem{vincent2011} P.~Vincent. A connection between score matching and denoising autoencoders. \emph{Neural Computation} 23(7), 1661--1674, 2011.
+\bibitem{avellaneda2001} M.~Avellaneda, R.~Buff, C.~Friedman, N.~Grandechamp, L.~Kruk, J.~Newman. Weighted Monte Carlo: a new technique for calibrating asset-pricing models. \emph{International Journal of Theoretical and Applied Finance} 4(1), 91--119, 2001.
+\end{thebibliography}
+
+\appendix
+\input{proofs}
+\end{document}

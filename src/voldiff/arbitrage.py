@@ -36,7 +36,7 @@ def penalties(log_iv) -> dict[str, np.ndarray]:
 
 def penalty_torch(log_iv: torch.Tensor) -> torch.Tensor:
     """Differentiable L = l1 + l2 + l3 per surface, used as (minus) the fine-tuning reward."""
-    kw = dict(device=log_iv.device, dtype=log_iv.dtype)
+    kw = {"device": log_iv.device, "dtype": log_iv.dtype}
     m, tau = torch.tensor(M_GRID, **kw), torch.tensor(TAU_GRID, **kw)
     q = log_iv.reshape(-1, N_TAU, N_M).exp() * tau.sqrt()[:, None]
     d1 = -m.log() / q + 0.5 * q
