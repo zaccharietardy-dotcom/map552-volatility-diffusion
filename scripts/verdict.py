@@ -58,24 +58,33 @@ def hedging(run) -> list[dict]:
     loss = {f.stem.removeprefix("hedge_"): np.load(f)["worst"] for f in sorted(run.dir.glob("hedge_*.npz"))}
     ref = {r: pick(loss, rf"{r}(_\d+)?") for r in ("delta-vega", "pca-var", "historical", "oracle")}
     models = pick(loss, judged(run))
-    used = {k for v in ref.values() for k in v} | {k for k in loss if k.split("+")[0] in models}
+    used = {k for v in ref.values() for k in v} | {k for k in loss if k.split("+")[0] in [*models, "pca-var", "oracle"]}
     loss = {k: loss[k] for k in sorted(used)}
     boot = episode_bootstrap(loss, run.cfg["eval"]["n_boot_main"], np.random.default_rng(6000), LOSS_Q)
     rows = []
 
-    def compare(question, a, others, level, stat="q95", limit=0.0):
-        """others: draws of the same reference. Their statistics are averaged."""
-        gap = loss_stats(loss[a])[stat] - np.mean([loss_stats(loss[b])[stat] for b in others])
-        draws = boot[a][stat] - np.mean([boot[b][stat] for b in others], 0)
+    def compare(question, a, others, level, stat="q95", limit=0.0, draws_of_a=None):
+        """others and draws_of_a: scenario draws of one method. Their statistics are averaged."""
+        mine = draws_of_a or [a]
+        gap = np.mean([loss_stats(loss[b])[stat] for b in mine]) - np.mean([loss_stats(loss[b])[stat] for b in others])
+        draws = np.mean([boot[b][stat] for b in mine], 0) - np.mean([boot[b][stat] for b in others], 0)
         lo, hi = np.percentile(draws, [50 * (1 - level), 50 * (1 + level)])
         rows.append({"question": question, "model": a, "value": gap, "lo": lo, "hi": hi,
                      "threshold": f"interval below {limit:g}", "holds": bool(hi < limit)})
 
+    # Description of the reference methods. They answer no question of the protocol.
+    for a, b in (("pca-var", "delta-vega"), ("historical", "delta-vega"), ("pca-var", "historical"), ("oracle", "pca-var")):
+        compare(f"Reference: against {b}", a, ref[b], 0.95, draws_of_a=ref[a])
+    options = (("+a0", "", "cost of A = 0"), ("+rw", "", "reweighting, free A"), ("+a0+rw", "+a0", "reweighting, A = 0"))
+    for m in ("pca-var", "oracle"):
+        for a, b, name in options:
+            if m + a in loss and m + b in loss:
+                compare(f"Reference: {name}", m + a, [m + b], 0.95)
     for m in models:
         for r in ("delta-vega", "pca-var", "historical"):
             compare(f"Q3 better than {r}", m, ref[r], 1 - 0.05 / 3)
         compare("Q3 close to the true law", m, ref["oracle"], 1 - 0.05 / 3, limit=0.5)
-        for a, b, name in (("+a0", "", "cost of A = 0"), ("+rw", "", "reweighting, free A"), ("+a0+rw", "+a0", "reweighting, A = 0")):
+        for a, b, name in options:
             if m + a in loss and m + b in loss:
                 compare(f"Q4 {name}", m + a, [m + b], 0.95)
     return rows
@@ -88,7 +97,8 @@ def main():
     t = pd.DataFrame(law_and_arbitrage(run) + hedging(run))
     t.to_csv(run.out / "verdict.csv", index=False, float_format="%.5g")
     print(t.round(3).to_string(index=False))
-    t["variant"] = t.model.str.split("_").str[0]
+    t = t[~t.question.str.startswith("Reference")]
+    t = t.assign(variant=t.model.str.split("_").str[0])
     t = t.assign(main=np.where(t.variant == run.cfg["main"], "main", "reported"))
     s = t.groupby(["main", "variant", "question"], sort=False).agg(holds=("holds", "all"), seeds=("model", "nunique"))
     print("\nHolds for every seed (the protocol asks for three):")

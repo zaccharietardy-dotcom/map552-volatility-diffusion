@@ -1,0 +1,11 @@
+question,model,value,lo,hi,threshold,holds
+Reference: against delta-vega,pca-var,-1.3555,-1.8978,-0.92226,interval below 0,True
+Reference: against delta-vega,historical,-1.0783,-1.5388,-0.69179,interval below 0,True
+Reference: against historical,pca-var,-0.27722,-0.51029,-0.058121,interval below 0,True
+Reference: against pca-var,oracle,-0.72309,-0.98544,-0.4987,interval below 0,True
+Reference: cost of A = 0,pca-var+a0,0.45777,0.27888,0.63153,interval below 0,False
+"Reference: reweighting, free A",pca-var+rw,-0.02305,-0.15849,0.11817,interval below 0,False
+"Reference: reweighting, A = 0",pca-var+a0+rw,-0.059186,-0.20825,0.1027,interval below 0,False
+Reference: cost of A = 0,oracle+a0,0.56221,0.41808,0.75653,interval below 0,False
+"Reference: reweighting, free A",oracle+rw,-0.11875,-0.2267,-0.010035,interval below 0,True
+"Reference: reweighting, A = 0",oracle+a0+rw,-0.1234,-0.27538,0.00091872,interval below 0,False

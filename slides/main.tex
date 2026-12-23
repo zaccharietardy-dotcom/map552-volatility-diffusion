@@ -213,17 +213,17 @@
     \column{0.49\textwidth}
     \todo{static arbitrage: training data, true law, AD-Seq-Vol, AD-Seq-Vol-FT}
   \end{columns}
-  \centering\small Setting chosen among seven on validation only, by a rule written in advance.
+  \vspace{0.8em}\centering\small Seven settings compared on validation, rule written in advance. Levels (paper): $1.21$. \textbf{Daily moves: $1.02$}. Gaussian scenarios: $1$ (lower is better).
 \end{frame}
 \begin{frame}{Hedging: how far from the true law?}
   \begin{columns}[c]
     \column{0.55\textwidth}
-    \small\begin{tabular}{lrc}\toprule Cumulative error, points & 1\,\% VaR & 95\,\% interval\\\midrule
-      Delta & 13.1 & 11.0 to 15.3\\ Delta-vega & 9.5 & 8.1 to 11.2\\ Gaussian scenarios & 5.6 & 5.2 to 6.2\\ \textcolor{polyaccent}{AD-Seq-Vol} & \textcolor{polyaccent}{to come} &\\ \textcolor{polyaccent}{AD-Seq-Vol-FT} & \textcolor{polyaccent}{to come} &\\ True law, on the grid & 3.9 & 3.5 to 4.5\\ True law, exact prices & 3.4 & 3.0 to 4.0\\\bottomrule\end{tabular}
+    \small\begin{tabular}{lrr}\toprule Loss on the worse side, points & 95\,\% quantile & Runs\\\midrule
+      Delta & 6.3 & 1\\ Delta-vega & 5.0 & 1\\ Past moves drawn at random & 4.0 & 3\\ Gaussian scenarios & 3.7 & 3\\ \textcolor{polyaccent}{Diffusion, moves} & \textcolor{polyaccent}{to come} & 3\\ \textcolor{polyaccent}{Diffusion, levels (paper)} & \textcolor{polyaccent}{to come} & 3\\ \textcolor{polyaccent}{Diffusion, fine-tuned} & \textcolor{polyaccent}{to come} & 3\\ True law & 3.0 & 3\\\bottomrule\end{tabular}
     \column{0.43\textwidth}
     \small Straddles held $21$ days, index at $3\,000$. The true law also knows the hidden variance: it is a near-target.\\[0.5em]
-    \textbf{Few extreme points:} $5$ paths, $280$ episodes that do not overlap. The worst $1\,\%$ of errors comes from $50$ to $80$ of them. We redraw whole episodes, not days.\\[0.5em]
-    Gaussian scenarios already gain $2.5$ to $5.4$ points over delta-vega.
+    \textbf{Loss:} absolute error $+$ costs paid. In the authors' code, costs \emph{lower} the VaR.\\[0.5em]
+    \textbf{Room left} between Gaussian scenarios and the true law: $0.72$ point, $[0.50,\,0.99]$ over $280$ redrawn episodes.
   \end{columns}
 \end{frame}
 
