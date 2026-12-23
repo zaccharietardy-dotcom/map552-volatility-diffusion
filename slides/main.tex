@@ -144,7 +144,7 @@
   \begin{columns}[T]
     \column{0.53\textwidth}
     \textbf{State of a day:} log-return and log implied volatilities, $11$ moneyness levels $\times$ $9$ maturities.\\[0.6em]
-    \textbf{Goal:} law of tomorrow $Z_0$ given the last $21$ days $c$.\\[0.6em]
+    \textbf{Goal:} the law of tomorrow, $Z_0$, given the last $21$~days.\\[0.6em]
     \textbf{Static arbitrage:} call prices increase in maturity, decrease and are convex in strike. Penalty $L=\ell_1+\ell_2+\ell_3$.
     \column{0.43\textwidth}
     \begin{block}{Hypotheses}
@@ -156,20 +156,26 @@
       \end{itemize}
     \end{block}
   \end{columns}
-  \vspace{0.6em}
-  \begin{formulabox}\centering
-    AD-Seq-Vol: diffusion model\qquad AD-Seq-Vol-FT: fine-tuned with $\ \mathbb E\,L+0.1\,\mathrm{KL}(P^\theta\|P^{\mathrm{pre}})$
+  \begin{formulabox}\raggedright
+    \textbf{AD-Seq-Vol:} the diffusion model. \textbf{AD-Seq-Vol-FT:} the same, fine-tuned to reduce
+    \[\mathbb E\,L+0.1\,\mathrm{KL}(\text{new model}\,\|\,\text{old model}).\]
+    The KL penalty measures how far the new model moves from the old one. It stops the model from forgetting the market just to avoid arbitrage.
   \end{formulabox}
 \end{frame}
 
 \section{Derivations}
 \begin{frame}{Add noise, then run time backwards}
-  \[dZ_u=-\tfrac12g(u)Z_u\,du+\sqrt{g(u)}\,dW_u\quad\Longrightarrow\quad Z_u=\alpha_uZ_0+\beta_u\varepsilon,\qquad\alpha_u^2+\beta_u^2=1\]
-  \textbf{Reversal.} Take $\partial_up=\frac g2\nabla\!\cdot(zp)+\frac g2\Delta p$, reverse the clock ($q_u=p_{T-u}$), then use $\Delta q=\nabla\!\cdot(q\nabla\log q)$:
-  \[\partial_uq=-\nabla\!\cdot\Bigl(g\,\bigl[\tfrac12z+\nabla\log q\bigr]\,q\Bigr)+\tfrac g2\Delta q\]
+  \begin{center}\begin{tikzpicture}[box/.style={draw=polyblue, fill=polyblue!6, rounded corners=3pt, align=center, minimum height=1.2cm, text width=3cm}]
+    \node[box] (a) {data $Z_0$\\ \small a real tomorrow}; \node[box, right=5.4cm of a] (b) {pure noise\\ \small $N(0,I)$};
+    \draw[-{Stealth}, very thick, polylight] ([yshift=0.25cm]a.east) -- node[above] {add noise: $Z_u=\alpha_uZ_0+\beta_u\varepsilon$} ([yshift=0.25cm]b.west);
+    \draw[-{Stealth}, very thick, polyaccent] ([yshift=-0.25cm]b.west) -- node[below] {remove it: a new tomorrow} ([yshift=-0.25cm]a.east);
+  \end{tikzpicture}\end{center}
+  \vspace{0.4em}
   \begin{resultbox}[Reversed process]
-    \centering$d\bar Z=g\,\bigl[\tfrac12\bar Z+\alert{\nabla\log p_{T-u}}(\bar Z)\bigr]du+\sqrt g\,d\bar W$\quad goes from pure noise to data. Only the \alert{score} is missing.
+    \centering$\displaystyle d\bar Z=g\,\bigl[\tfrac12\bar Z+\alert{\nabla\log p_{T-u}}(\bar Z)\bigr]du+\sqrt g\,d\bar W$
   \end{resultbox}
+  \vspace{0.3em}
+  \textbf{Intuition:} at each instant, the \alert{score} $\nabla\log p$ points towards more likely values. Following it, with some noise, brings pure noise back to data.
 \end{frame}
 
 \begin{frame}{Learning the score means guessing the noise}
@@ -177,45 +183,47 @@
     $\mathbb E\,|s(Z_u)-\nabla\log p_u(Z_u)|^2=\mathbb E\,\bigl|s(Z_u)+\varepsilon/\beta_u\bigr|^2+\text{constant}$
   \end{formulabox}
   \begin{columns}[c]
-    \column{0.40\textwidth}
-    \small The network may output $\varepsilon$, $Z_0$ or $v=\alpha\varepsilon-\beta Z_0$:
+    \column{0.42\textwidth}
+    The network may output the noise $\varepsilon$, the data $Z_0$, or $v=\alpha\varepsilon-\beta Z_0$:
     \[\hat\varepsilon-\varepsilon=-\tfrac\alpha\beta(\hat Z_0-Z_0)=\alpha(\hat v-v)\]
-    Same loss, different difficulty: at $\beta=0.016$ an error on $Z_0$ is multiplied by \alert{$63$}.
-    \column{0.58\textwidth}
-    \includegraphics[width=\linewidth]{toy.pdf}
+    Same loss, different difficulty. At $\beta=0.016$, an error on $Z_0$ is multiplied by \alert{$63$}.
+    \column{0.56\textwidth}
+    \includegraphics[width=0.94\linewidth]{toy_slide.pdf}
   \end{columns}
-  \vspace{0.3em}\centering\small Check on a law whose score is known: outputting $v$ gives a smaller score error at every noise level.
 \end{frame}
 
 \section{Market}
 \begin{frame}{A market whose law is known}
-  \begin{columns}[c]
-    \column{0.36\textwidth}
-    \small\textbf{Bates model:} random variance and jumps, $r=0$, $P=Q$.\\[0.6em]
-    The surface depends on one hidden number, the variance. Tomorrow can be sampled exactly.\\[0.6em]
-    \textbf{Quote noise} of $2\,\%$, otherwise there is no arbitrage to correct.\\[0.6em]
-    $4\,600$ days to train, $5\times1\,200$ to test.
-    \column{0.62\textwidth}
-    \includegraphics[width=\linewidth]{market.pdf}
+  \begin{columns}[T]
+    \column{0.49\textwidth}
+    \textbf{Bates model:} random variance and jumps, zero rate, no risk premium. Everything depends on one hidden number, so tomorrow can be sampled exactly.
+    \column{0.47\textwidth}
+    \textbf{Quote noise} of $2\,\%$: without it there is no arbitrage to correct.\\
+    \textbf{Data:} $4\,600$ days to train, $5$ paths of $1\,200$ days to test.
   \end{columns}
+  \vspace{0.3em}
+  \centering\includegraphics[width=0.84\linewidth]{market_slide.pdf}
 \end{frame}
 
 \section{Results}
-\begin{frame}{Is the law of tomorrow recovered?}
-  \todo{left: training and validation curves, setting chosen on validation only\\right: generated against true law, 20 days ahead}
-\end{frame}
-\begin{frame}{Static arbitrage, before and after fine-tuning}
-  \todo{frequency of violations: training data, true law, AD-Seq-Vol, AD-Seq-Vol-FT\\and the distance to the true law, to see what fine-tuning costs}
+\begin{frame}{What has the model learned?}
+  \begin{columns}[c]
+    \column{0.49\textwidth}
+    \todo{law of tomorrow: generated against true, 20 days ahead}
+    \column{0.49\textwidth}
+    \todo{static arbitrage: training data, true law, AD-Seq-Vol, AD-Seq-Vol-FT}
+  \end{columns}
+  \centering\small Training length chosen on validation only: the validation error rises after $4\,500$ steps.
 \end{frame}
 \begin{frame}{Hedging: how far from the true law?}
   \begin{columns}[c]
-    \column{0.5\textwidth}
-    \small\begin{tabular}{lr}\toprule Cumulative error, points & 1\,\% VaR\\\midrule
-      Delta & 13.1\\ Delta-vega & 9.5\\ Gaussian scenarios & 5.6\\ \textcolor{polyaccent}{AD-Seq-Vol} & \textcolor{polyaccent}{to come}\\ \textcolor{polyaccent}{AD-Seq-Vol-FT} & \textcolor{polyaccent}{to come}\\ True law, on the grid & 3.9\\ True law, exact prices & 3.4\\\bottomrule\end{tabular}
-    \column{0.46\textwidth}
-    \small Straddles, $21$ days, index at $3\,000$.\\[0.5em]
-    The true law gives the best score that scenarios can reach. A simple Gaussian model is already much better than delta-vega.\\[0.5em]
-    The standard deviation is driven by a few jumps: we compare tails, with intervals.
+    \column{0.55\textwidth}
+    \small\begin{tabular}{lrc}\toprule Error in points & 1\,\% VaR & 95\,\% interval\\\midrule
+      Delta & 13.1 & 11.0 to 15.3\\ Delta-vega & 9.5 & 8.1 to 11.2\\ Gaussian scenarios & 5.6 & 5.2 to 6.2\\ \textcolor{polyaccent}{AD-Seq-Vol} & \textcolor{polyaccent}{to come} &\\ \textcolor{polyaccent}{AD-Seq-Vol-FT} & \textcolor{polyaccent}{to come} &\\ True law, on the grid & 3.9 & 3.5 to 4.5\\ True law, exact prices & 3.4 & 3.0 to 4.0\\\bottomrule\end{tabular}
+    \column{0.43\textwidth}
+    \small Straddles held $21$ days, index at $3\,000$. The true law is the target for any generator.\\[0.5em]
+    \textbf{Few extreme points:} $5$ paths, $280$ episodes that do not overlap. The worst $1\,\%$ of errors comes from $50$ to $80$ of them. We redraw whole episodes, not days.\\[0.5em]
+    Gaussian scenarios already gain $2.5$ to $5.4$ points over delta-vega.
   \end{columns}
 \end{frame}
 
@@ -257,6 +265,19 @@
 \end{frame}
 
 \backupbegin
+\begin{frame}{Backup: proof of the time reversal}
+  \begin{enumerate}
+    \item Density of the noising process: $\partial_up=\frac g2\nabla\!\cdot(zp)+\frac g2\Delta p$.
+    \item Reverse the clock, $q_u=p_{T-u}$: $\ \partial_uq=-\frac g2\nabla\!\cdot(zq)-\frac g2\Delta q$. The Laplacian has the wrong sign.
+    \item Write $-\frac g2\Delta q=-g\,\Delta q+\frac g2\Delta q$ and $\Delta q=\nabla\!\cdot(q\nabla\log q)$:
+    \[\partial_uq=-\nabla\!\cdot\Bigl(g\,\bigl[\tfrac12z+\nabla\log q\bigr]\,q\Bigr)+\tfrac g2\Delta q .\]
+    \item This is the density equation of the reversed process. Same start, same equation, same law.
+  \end{enumerate}
+\end{frame}
+\begin{frame}{Backup: score known in closed form}
+  \centering\includegraphics[width=0.94\linewidth]{toy.pdf}\\
+  \small Next value of a two-point Gaussian mixture. The offset $s=10$ is the one used in the authors' code.
+\end{frame}
 \begin{frame}{Backup: proof of score matching}
   \begin{enumerate}
     \item $\nabla_z\log p_{u|0}(z|z_0)=(\alpha z_0-z)/\beta^2=-\varepsilon/\beta$, since $Z_u|Z_0\sim N(\alpha Z_0,\beta^2I)$.

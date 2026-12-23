@@ -77,6 +77,33 @@ def toy(_):
     save(fig, "toy")
 
 
+def for_slides(run):
+    """Larger single-panel versions of toy and market, readable once projected."""
+    with plt.rc_context({"font.size": 14, "axes.titlesize": 14, "axes.labelsize": 14, "lines.linewidth": 2.6}):
+        fig, ax = plt.subplots(figsize=(5.6, 3.7))
+        for f, lab, col, ls, dy in (("x0_0.008", "output $Z_0$", ORANGE, "--", 3.2), ("v_0.008", "output $v$", BLUE, "-", 0.36)):
+            t = pd.read_csv(f"results/toy/score_{f}.csv")
+            ax.plot(t.sigma, t.relative_score_error, ls, color=col, marker="o", ms=6)
+            i = 3
+            ax.annotate(lab, (t.sigma[i], t.relative_score_error[i] * dy), color=INK, fontsize=16, ha="center", va="center")
+        ax.set(xscale="log", yscale="log", title="Relative error on the score", xlabel="noise level")
+        save(fig, "toy_slide")
+        mk = run.market("test0")
+        fig = plt.figure(figsize=(8.6, 3.6))
+        ax = fig.add_subplot(1, 2, 1, projection="3d")
+        z = np.exp(mk.noisy[np.argsort(mk.v)[int(0.95 * len(mk.v))]]).reshape(N_TAU, N_M)
+        m, t = np.meshgrid(M_GRID, TAU_GRID)
+        ax.plot_surface(m[2:], t[2:], 100 * z[2:], color=BLUE, edgecolor="white", linewidth=0.4)
+        ax.set_title("One day: 99 volatilities (%)"), ax.view_init(24, -60)
+        ax.set_xlabel("strike / index", labelpad=8), ax.set_ylabel("maturity (years)", labelpad=8)
+        ax.tick_params(labelsize=10, pad=0), ax.set_xticks([0.6, 1.0, 1.4]), ax.set_yticks([0, 0.5, 1])
+        ax = fig.add_subplot(1, 2, 2)
+        ax.plot(100 * np.exp(mk.clean[:, 3 * N_M + 5]), color=ORANGE, lw=1.6)
+        ax.set(title="One-month volatility (%)", xlabel="trading day")
+        fig.tight_layout()
+        save(fig, "market_slide")
+
+
 def market(run):
     """Synthetic market: three surfaces, and simulated spot and volatility."""
     mk = run.market("test0")
@@ -266,7 +293,7 @@ def tables(run):
     print("saved tables")
 
 
-ALL = {f.__name__: f for f in (toy, market, trajectory, rollout, arbitrage, hedging, reweighting, loss, tables)}
+ALL = {f.__name__: f for f in (toy, for_slides, market, trajectory, rollout, arbitrage, hedging, reweighting, loss, tables)}
 
 
 def main():

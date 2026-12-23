@@ -5,7 +5,7 @@ CONFIG ?= configs/full.yaml
 SEEDS  ?= 0 1 2
 PY     := uv run python
 RUN    := $(PY) -m voldiff.pipeline
-FIGS   := market trajectory rollout arbitrage hedging reweighting loss tables
+FIGS   := for_slides market trajectory rollout arbitrage hedging reweighting loss tables
 
 BASE   := $(foreach s,$(SEEDS),base_$(s))
 MODELS := $(BASE) $(foreach s,$(SEEDS),s10_$(s))

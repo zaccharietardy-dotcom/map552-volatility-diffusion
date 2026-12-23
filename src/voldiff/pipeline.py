@@ -11,6 +11,7 @@ import argparse
 import json
 import time
 from dataclasses import asdict
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -254,11 +255,17 @@ class Run:
         """Tracking-error table with episode-bootstrap intervals, pooled and per moneyness."""
         files = sorted(self.dir.glob("hedge_*.npz"))
         data = {f.stem.removeprefix("hedge_"): dict(np.load(f)) for f in files}
-        rows, m0s = [], ["all", 0.75, 0.8, 0.9, 1.1, 1.2, 1.25]
+        rows, diffs, m0s = [], [], ["all", 0.75, 0.8, 0.9, 1.1, 1.2, 1.25]
         for kind in ("daily", "cumulative"):
             for j, m0 in enumerate(m0s):
                 err = {k: (v[kind] if j == 0 else v[kind][:, j - 1 : j]) for k, v in data.items()}
                 boot = episode_bootstrap(err, self.cfg["eval"]["n_boot"], np.random.default_rng(6000))
+                if j == 0:  # paired differences: the same episodes are redrawn for all methods
+                    for a, b in combinations(err, 2):
+                        for s in ("var5", "var1"):
+                            lo, hi = np.percentile(boot[a][s] - boot[b][s], [2.5, 97.5])
+                            gap = error_stats(err[a])[s] - error_stats(err[b])[s]
+                            diffs.append({"kind": kind, "a": a, "b": b, "stat": s, "a_minus_b": gap, "lo": lo, "hi": hi})
                 for k, x in err.items():
                     st, row = error_stats(x), {"kind": kind, "m0": m0, "method": k}
                     for s, val in st.items():
@@ -270,6 +277,7 @@ class Run:
                     rows.append(row)
         t = pd.DataFrame(rows)
         t.to_csv(self.out / "hedging.csv", index=False)
+        pd.DataFrame(diffs).to_csv(self.out / "hedging_differences.csv", index=False)
         show = ["kind", "method", "mean", "median", "std", "var5", "var2.5", "var1", "upper1", "n_inst", "fees"]
         print(t[t.m0 == "all"][show].round(2).to_string(index=False))
 
