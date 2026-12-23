@@ -75,7 +75,7 @@ quote noise, the drift of the scenarios. It is reported without a claim of signi
    version that generates levels, as in the paper, is reported next to it with the same measures.
 6. **Drift.** Its first definition was dominated by nearly worthless options on the last days. It is now measured on the index and on
    options worth more than one point, always next to the value of the true law. It has no threshold.
-7. **23 December 2026, 17:45, before the first of the seven settings was trained. Selection rule.**
+7. **23 December 2026, 17:41, before the first of the seven settings was trained. Selection rule.**
    The seven candidates are listed in `scripts/sweep.py`. No other candidate will be added.
    - Sorting: one training with seed 0 each, score = mean of the three CRPS ratios on the validation path.
    - The lowest score wins. Scores within 0.01 of the lowest count as ties. Among ties we take the first
