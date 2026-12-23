@@ -210,7 +210,7 @@ def hedging(run):
     fams = [f for f in ORDER if f != "unhedged" and f in set(w[w.option == ""].fam)]
     fig, axes = plt.subplots(1, 2, figsize=(6.8, 0.33 * len(fams) + 1.0), sharey=True)
     for ax, t, col, name in ((axes[0], w, "q95", "Worst-side loss, 95% quantile (points)"),
-                             (axes[1], c, "var1", "Paper's 1% VaR (points)")):
+                             (axes[1], c, "var1", "1% VaR of the authors' code (points)")):
         for y, f in enumerate(reversed(fams)):
             dots(ax, y, t[(t.fam == f) & (t.option == "")], col, COLOR.get(f, MUTED))
         ax.set(title=name, ylim=(-0.6, len(fams) - 0.4)), ax.set_xlim(left=0), ax.grid(axis="y", visible=False)
@@ -311,7 +311,7 @@ def tables(run):
         if len(a):
             rows.append(" & ".join([LABEL[f], str(len(a)), cell(a, "q95"), cell(a, "q99"), cell(b, "var5"), cell(b, "var1"),
                                     f"{b['std'].mean():.1f}", f"{a.fees.mean():.2f}"]) + r" \\")
-    head = (r" & & \multicolumn{4}{c}{Worst-side loss} & \multicolumn{4}{c}{Paper's VaR} & & \\" + "\n"
+    head = (r" & & \multicolumn{4}{c}{Worst-side loss} & \multicolumn{4}{c}{VaR, authors' code} & & \\" + "\n"
             r"Method & Runs & \multicolumn{2}{c}{95\%} & \multicolumn{2}{c}{99\%} & \multicolumn{2}{c}{5\%} & \multicolumn{2}{c}{1\%} & Std & Costs \\")
     body = [r"\begin{tabular}{lrrlrlrlrlrr}", r"\toprule", head, r"\midrule", *rows, r"\bottomrule", r"\end{tabular}"]
     (TAB / "hedging.tex").write_text("\n".join(body) + "\n")

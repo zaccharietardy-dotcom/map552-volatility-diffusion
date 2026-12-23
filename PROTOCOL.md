@@ -63,7 +63,7 @@ quote noise, the drift of the scenarios. It is reported without a claim of signi
    evaluation of a diffusion model was made. As a consequence we now also compare, **on the validation path only**, networks
    that generate the change of the surface instead of its level.
 4. **23 December 2026, before any evaluation of the new models. New main loss and new references.**
-   In the paper's VaR, costs are added to the signed error, so in the tail that is read, higher costs
+   In the authors' code, costs are added to the signed cumulative error, so in the tail that is read, higher costs
    look like a gain. On our reference methods this explains most of the gap between Gaussian scenarios
    and the true law. Our main loss now counts costs as a loss on both sides. We read it at the 95 %
    level: at 99 % the reference methods themselves cannot be separated. We add historical scenarios (today
@@ -88,3 +88,13 @@ quote noise, the drift of the scenarios. It is reported without a claim of signi
    after the correction, on the validation path only. The result is reported whatever it is.
 9. The statistics of the paper (standard deviation, 5 %, 2.5 % and 1 % VaR of the cumulative error, costs
    added as in the authors' code) stay in every table, next to our loss, to allow a comparison with the article.
+10. **23 December 2026, precisions after a hostile review. No rule changes.**
+   - Test scenarios of an earlier trial (`long_0`) were generated between 15:07 and 15:14, before this
+     protocol (16:59). No hedging or law evaluation of them was run by the pipeline. The reviewer
+     of change 3 read those of the first two test paths, after the protocol. The model is discarded.
+   - The error written in the article (section 3) is a one-day error without costs. The authors' code computes the
+     cumulative error of a self-financed portfolio, with costs, and pools all days of all episodes.
+     We report both, under the names "daily" and "cumulative". The article does not say which one its Table 1 uses.
+   - The three scenario draws of each reference are averaged. Their range is printed.
+   - The standard deviation is not used to compare methods: one episode, which contains a one-day fall of 30 % in log price,
+     carries most of the squared error of every hedged method.

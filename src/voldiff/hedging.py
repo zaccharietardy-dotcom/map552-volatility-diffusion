@@ -232,7 +232,7 @@ class Backtest:
         daily: dV - A - phi.dH, the error written in the paper.
         cumulative: V_t - Pi_t with a self-financing portfolio net of costs, the error
         computed by the paper's code. Costs enter with a plus sign, so in the lower tail,
-        which the paper's VaR reads, higher costs look like a gain.
+        which the VaR of the authors' code reads, higher costs look like a gain.
         worst: |V_t - Pi_t before costs| + costs, the loss of the less lucky of the two
         sides (short or long the straddle), each paying the costs.
         """
