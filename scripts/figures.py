@@ -22,13 +22,14 @@ BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN, VIOLET, RED = (
     "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
 INK, MUTED, GRID = "#191919", "#666666", "#e4e4e4"
 LABEL = {
-    "unhedged": "Unhedged", "delta": "Delta", "delta-vega": "Delta-vega", "pca-var": "PCA-VAR",
+    "unhedged": "Unhedged", "delta": "Delta", "delta-vega": "Delta-vega", "pca-var": "Gaussian scenarios",
+    "historical": "Historical moves", "moves": "AD-Seq-Vol, moves",
     "oracle": "True law (grid)", "oracle-exact": "True law (exact)", "base": "AD-Seq-Vol",
     "s10": "AD-Seq-Vol, $s=10$", "ft-physical": "AD-Seq-Vol-FT", "ft-standardised": "FT, z-score reward",
-    "training": "Training data", "true-redraw": "True law",
+    "training": "Training data", "true-redraw": "True law (second sample)",
 }
-ORDER = ["unhedged", "delta", "delta-vega", "pca-var", "base", "ft-physical", "ft-standardised", "s10", "oracle", "oracle-exact"]
-COLOR = {"training": MUTED, "true-redraw": MUTED, "pca-var": YELLOW, "base": BLUE, "s10": VIOLET,
+ORDER = ["unhedged", "delta", "delta-vega", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "s10", "oracle", "oracle-exact"]
+COLOR = {"training": MUTED, "true-redraw": MUTED, "pca-var": YELLOW, "historical": GREEN, "base": BLUE, "moves": MAGENTA, "s10": VIOLET,
          "ft-physical": ORANGE, "ft-standardised": AQUA}
 FIG, TAB = Path("report/figures"), Path("report/tables")
 
@@ -42,8 +43,8 @@ plt.rcParams.update({
 
 
 def family(tag: str) -> str:
-    """base_0 -> base, base_0_ft-physical -> ft-physical, base_1+rw -> base."""
-    t = tag.removesuffix("+rw")
+    """base_0 -> base, base_0_ft-physical -> ft-physical, base_1+a0+rw -> base, oracle_2 -> oracle."""
+    t = tag.split("+")[0]
     return t.split("_")[-1] if "_ft-" in t else t.split("_")[0]
 
 
@@ -167,7 +168,7 @@ def arbitrage(run):
     """Counterpart of Figure 3 of the paper: frequency of violations above a threshold."""
     a = pd.read_csv(run.out / "arbitrage_samples.csv.gz")
     a["fam"] = a.model.map(family)
-    fams = [f for f in ("training", "true-redraw", "pca-var", "base", "ft-physical", "s10") if f in set(a.fam)]
+    fams = [f for f in ("training", "true-redraw", "pca-var", "base", "moves", "ft-physical", "s10") if f in set(a.fam)]
     fig, axes = plt.subplots(1, 3, figsize=(7, 2.5), sharey=True)
     x = np.r_[0, np.logspace(-7, 0, 120)]
     for ax, col, name in zip(axes, ("l1", "l2", "l3"), ("calendar", "call spread", "butterfly")):
@@ -185,58 +186,97 @@ def arbitrage(run):
     save(fig, "arbitrage")
 
 
-def hedging_rows(run, kind="cumulative", m0="all"):
-    """Table rows with the seeds of one method averaged. Seed spread is kept apart."""
+def hedging_rows(run, kind="worst", m0="all"):
+    """Rows of hedging.csv for one error definition. One row per method and seed."""
     t = pd.read_csv(run.out / "hedging.csv")
     t = t[(t.kind == kind) & (t.m0.astype(str) == str(m0))].copy()
-    t["fam"], t["rw"] = t.method.map(family), t.method.str.endswith("+rw")
-    num = t.select_dtypes("number").columns
-    g = t.groupby(["fam", "rw"])
-    out = g[num].mean()
-    out["seeds"] = g.size()
-    for s in ("std", "var1"):
-        out[f"{s}_min"], out[f"{s}_max"] = g[s].min(), g[s].max()
-    return out
+    t["fam"] = t.method.map(family)
+    t["option"] = t.method.map(lambda m: "+".join(m.split("+")[1:]))
+    return t
+
+
+def dots(ax, y, rows, col, color):
+    """One dot and one 95% interval per seed, side by side."""
+    n = len(rows)
+    for k, (_, q) in enumerate(rows.iterrows()):
+        yk = y + 0.2 * (n - 1) / 2 - 0.2 * k
+        ax.plot([q[f"{col}_lo"], q[f"{col}_hi"]], [yk, yk], color=color, lw=1.6, alpha=0.55, solid_capstyle="round")
+        ax.plot(q[col], yk, "o", color=color, ms=5, mec="white", mew=0.8)
 
 
 def hedging(run):
-    """Counterpart of Table 1 and Figure 4 of the paper: tail losses with intervals."""
-    r = hedging_rows(run)
-    fams = [f for f in ORDER if (f, False) in r.index and f != "unhedged"]
-    fig, axes = plt.subplots(1, 2, figsize=(6.8, 0.28 * len(fams) + 1.1), sharey=True)
-    y = np.arange(len(fams))[::-1]
-    for ax, (s, name) in zip(axes, (("var5", "5% VaR"), ("var1", "1% VaR"))):
-        for yi, f in zip(y, fams):
-            q = r.loc[(f, False)]
-            c = COLOR.get(f, MUTED)
-            ax.plot([q[f"{s}_lo"], q[f"{s}_hi"]], [yi, yi], color=c, lw=2, solid_capstyle="round")
-            ax.plot(q[s], yi, "o", color=c, ms=7, mec="white", mew=1.2)
-        ax.set(title=f"{name} of cumulative error (points)", ylim=(-0.6, len(fams) - 0.4))
-        ax.set_xlim(left=0), ax.grid(axis="y", visible=False)
-    axes[0].set_yticks(y, [LABEL[f] for f in fams])
+    """Counterpart of Table 1 of the paper: our main loss, and the paper's own statistic."""
+    w, c = hedging_rows(run), hedging_rows(run, "cumulative")
+    fams = [f for f in ORDER if f != "unhedged" and f in set(w[w.option == ""].fam)]
+    fig, axes = plt.subplots(1, 2, figsize=(6.8, 0.33 * len(fams) + 1.0), sharey=True)
+    for ax, t, col, name in ((axes[0], w, "q95", "Worst-side loss, 95% quantile (points)"),
+                             (axes[1], c, "var1", "Paper's 1% VaR (points)")):
+        for y, f in enumerate(reversed(fams)):
+            dots(ax, y, t[(t.fam == f) & (t.option == "")], col, COLOR.get(f, MUTED))
+        ax.set(title=name, ylim=(-0.6, len(fams) - 0.4)), ax.set_xlim(left=0), ax.grid(axis="y", visible=False)
+    axes[0].set_yticks(range(len(fams)), [LABEL[f] for f in reversed(fams)])
     axes[0].tick_params(axis="y", labelcolor=INK, length=0)
     fig.tight_layout()
     save(fig, "hedging")
 
 
 def reweighting(run):
-    """Extension: spurious drift and tail loss, before and after reweighting."""
-    r = hedging_rows(run)
-    fams = [f for f in ("pca-var", "base", "ft-physical", "s10", "oracle") if (f, True) in r.index]
-    fig, axes = plt.subplots(1, 2, figsize=(6.6, 0.32 * len(fams) + 1.1), sharey=True)
-    y = np.arange(len(fams))[::-1]
-    for ax, (s, name) in zip(axes, (("defect", "Mean absolute drift of hedges (daily std)"), ("var1", "1% VaR (points)"))):
-        for yi, f in zip(y, fams):
-            a, b = r.loc[(f, False), s], r.loc[(f, True), s]
-            ax.plot([a, b], [yi, yi], color=GRID, lw=3, zorder=1)
-            ax.plot(a, yi, "o", color=BLUE, ms=7, label="before" if yi == 0 else None)
-            ax.plot(b, yi, "o", color=ORANGE, ms=7, label="after" if yi == 0 else None)
-        ax.set(title=name, ylim=(-0.6, len(fams) - 0.4)), ax.set_xlim(left=0), ax.grid(axis="y", visible=False)
-    axes[0].set_yticks(y, [LABEL[f] for f in fams])
-    axes[0].tick_params(axis="y", labelcolor=INK, length=0)
-    axes[1].legend(loc="center left", bbox_to_anchor=(1, 0.5))
-    fig.tight_layout()
+    """Extension: hedges with and without the constant A, before and after reweighting."""
+    t = hedging_rows(run)
+    kinds = [("", "free $A$", BLUE), ("rw", "free $A$, reweighted", AQUA), ("a0", "$A=0$", ORANGE), ("a0+rw", "$A=0$, reweighted", VIOLET)]
+    fams = [f for f in ORDER if f in set(t[t.option == "a0"].fam)]
+    fig, ax = plt.subplots(figsize=(5.4, 0.75 * len(fams) + 0.9))
+    for y, f in enumerate(reversed(fams)):
+        for k, (o, lab, col) in enumerate(kinds):
+            rows = t[(t.fam == f) & (t.option == o)]
+            yk = y + 0.3 - 0.2 * k
+            for _, q in rows.iterrows():
+                ax.plot([q.q95_lo, q.q95_hi], [yk, yk], color=col, lw=1.4, alpha=0.35, solid_capstyle="round")
+            ax.plot(rows.q95, [yk] * len(rows), "o", color=col, ms=5, mec="white", mew=0.8, label=lab if y == 0 else None)
+    ax.set_yticks(range(len(fams)), [LABEL[f] for f in reversed(fams)])
+    ax.tick_params(axis="y", labelcolor=INK, length=0), ax.grid(axis="y", visible=False)
+    ax.set(title="Worst-side loss, 95% quantile (points)", ylim=(-0.6, len(fams) - 0.4)), ax.set_xlim(left=0)
+    ax.legend(loc="center left", bbox_to_anchor=(1, 0.5))
     save(fig, "reweighting")
+
+
+def law(run):
+    """Distance to the true law of tomorrow, in units of the sampling floor. One dot per seed."""
+    t = pd.read_csv(run.out / "law.csv")
+    g = t.groupby(["model", "feature"]).w1.mean().unstack()
+    g = (g / g.loc["true-redraw"]).drop("true-redraw")
+    g["fam"] = g.index.map(family)
+    fams = [f for f in ORDER if f in set(g.fam)]
+    fig, axes = plt.subplots(1, 3, figsize=(6.8, 0.27 * len(fams) + 1.0), sharey=True, sharex=True)
+    for ax, (f, name) in zip(axes, (("return", "Return"), ("atm_1m", "One-month volatility"), ("skew_1m", "One-month skew"))):
+        ax.axvspan(0, 1.5, color=GRID, alpha=0.6, lw=0), ax.axvline(1, color=MUTED, lw=1)
+        for y, m in enumerate(reversed(fams)):
+            x = g.loc[g.fam == m, f]
+            ax.plot(x, [y] * len(x), "o", color=COLOR.get(m, MUTED), ms=6, mec="white", mew=0.8)
+        ax.set(title=name, ylim=(-0.6, len(fams) - 0.4)), ax.set_xlim(left=0), ax.grid(axis="y", visible=False)
+    axes[0].set_yticks(range(len(fams)), [LABEL[f] for f in reversed(fams)])
+    axes[0].tick_params(axis="y", labelcolor=INK, length=0)
+    axes[1].set_xlabel("distance to the true law / distance between two samples of the true law")
+    fig.tight_layout()
+    save(fig, "law")
+
+
+def sweep(run):
+    """Overfitting and choice of the setting, on the validation path."""
+    c, t = pd.read_csv(run.out / "sweep_curves.csv"), pd.read_csv(run.out / "sweep.csv")
+    fig, ax = plt.subplots(1, 2, figsize=(6.8, 2.5), gridspec_kw={"width_ratios": [1, 0.8]})
+    for name, col in (("levels, dropout 0.1, 18000 steps", ORANGE), ("levels, dropout 0.3", BLUE)):
+        q = c[c.trial == name]
+        ax[0].plot(q.step, q.train, ":", color=col), ax[0].plot(q.step, q.val, "-", color=col, label=name)
+    lo = c[c.step >= 1000][["train", "val"]].to_numpy()
+    ax[0].set(title="Loss: validation (line), training (dots)", xlabel="step", ylim=(0.97 * lo.min(), 1.05 * lo.max()))
+    ax[0].legend()
+    t = t.sort_values("crps_ratio", ascending=False)
+    ax[1].plot(t.crps_ratio, range(len(t)), "o", color=BLUE, ms=6), ax[1].axvline(1, color=MUTED, lw=1)
+    ax[1].set_yticks(range(len(t)), t.trial), ax[1].tick_params(axis="y", labelcolor=INK, length=0)
+    ax[1].set(title="CRPS / CRPS of Gaussian scenarios"), ax[1].grid(axis="y", visible=False)
+    fig.tight_layout()
+    save(fig, "sweep")
 
 
 def loss(run):
@@ -258,24 +298,28 @@ def loss(run):
 def tables(run):
     """LaTeX tables: hedging (Table 1), distance to the true law, static arbitrage."""
     TAB.mkdir(parents=True, exist_ok=True)
-    for kind in ("cumulative", "daily"):
-        r, rows = hedging_rows(run, kind), []
-        for f in ORDER:
-            for rw in (False, True):
-                if (f, rw) not in r.index:
-                    continue
-                q = r.loc[(f, rw)]
-                ci = lambda s: f"{q[s]:.2f} {{\\scriptsize[{q[s + '_lo']:.1f}, {q[s + '_hi']:.1f}]}}"  # noqa: B023
-                rows.append(" & ".join([LABEL[f] + (" + reweighting" if rw else ""), f"{q['mean']:.2f}", f"{q['median']:.2f}",
-                                        ci("std"), ci("var5"), f"{q['var2.5']:.2f}", ci("var1"), f"{q['n_inst']:.1f}"]) + r" \\")
-        head = r"Method & Mean & Median & Std & 5\% VaR & 2.5\% VaR & 1\% VaR & Instr. \\"
-        body = "\n".join([r"\begin{tabular}{lrrrrrrr}", r"\toprule", head, r"\midrule", *rows, r"\bottomrule", r"\end{tabular}"])
-        (TAB / f"hedging_{kind}.tex").write_text(body + "\n")
+    w, c, rows = hedging_rows(run), hedging_rows(run, "cumulative"), []
+
+    def cell(t, col):
+        """Value, then the 95% interval (one run) or the range over the runs."""
+        x = t[col]
+        lo, hi = (x.min(), x.max()) if len(x) > 1 else (t[f"{col}_lo"].iloc[0], t[f"{col}_hi"].iloc[0])
+        return f"{x.mean():.2f} & {{\\scriptsize {lo:.1f} to {hi:.1f}}}"
+
+    for f in ORDER:
+        a, b = (t[(t.fam == f) & (t.option == "")] for t in (w, c))
+        if len(a):
+            rows.append(" & ".join([LABEL[f], str(len(a)), cell(a, "q95"), cell(a, "q99"), cell(b, "var5"), cell(b, "var1"),
+                                    f"{b['std'].mean():.1f}", f"{a.fees.mean():.2f}"]) + r" \\")
+    head = (r" & & \multicolumn{4}{c}{Worst-side loss} & \multicolumn{4}{c}{Paper's VaR} & & \\" + "\n"
+            r"Method & Runs & \multicolumn{2}{c}{95\%} & \multicolumn{2}{c}{99\%} & \multicolumn{2}{c}{5\%} & \multicolumn{2}{c}{1\%} & Std & Costs \\")
+    body = [r"\begin{tabular}{lrrlrlrlrlrr}", r"\toprule", head, r"\midrule", *rows, r"\bottomrule", r"\end{tabular}"]
+    (TAB / "hedging.tex").write_text("\n".join(body) + "\n")
     t = pd.read_csv(run.out / "law.csv")
     t["fam"] = t.model.map(family)
-    g = t.groupby(["fam", "feature"])[["w1", "bias", "sd_ratio"]].mean().unstack()
+    g = t.groupby(["fam", "feature"])[["w1", "abs_bias", "sd_ratio"]].mean().unstack()
     feats = {"return": "Return", "atm_1m": "ATM 1m", "atm_1y": "ATM 1y", "skew_1m": "Skew 1m"}
-    fams = [f for f in ("true-redraw", "pca-var", "base", "ft-physical", "ft-standardised", "s10") if f in g.index]
+    fams = [f for f in ("true-redraw", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "s10") if f in g.index]
     rows = [" & ".join([LABEL[f]] + [f"{g.loc[f, (s, k)]:.2f}" for k in feats for s in ("w1", "sd_ratio")]) + r" \\" for f in fams]
     top = " & " + " & ".join(rf"\multicolumn{{2}}{{c}}{{{v}}}" for v in feats.values()) + r" \\"
     body = [r"\begin{tabular}{l" + "rr" * len(feats) + "}", r"\toprule", top, " & " + " & ".join([r"$W_1$ & sd"] * len(feats)) + r" \\",
@@ -293,7 +337,7 @@ def tables(run):
     print("saved tables")
 
 
-ALL = {f.__name__: f for f in (toy, for_slides, market, trajectory, rollout, arbitrage, hedging, reweighting, loss, tables)}
+ALL = {f.__name__: f for f in (toy, for_slides, market, trajectory, rollout, law, arbitrage, hedging, reweighting, sweep, loss, tables)}
 
 
 def main():

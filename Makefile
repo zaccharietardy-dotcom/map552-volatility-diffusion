@@ -5,7 +5,7 @@ CONFIG ?= configs/full.yaml
 SEEDS  ?= 0 1 2
 PY     := uv run python
 RUN    := $(PY) -m voldiff.pipeline
-FIGS   := for_slides market trajectory rollout arbitrage hedging reweighting loss tables
+FIGS   := for_slides market trajectory rollout law arbitrage hedging reweighting loss tables
 
 BASE   := $(foreach s,$(SEEDS),base_$(s))
 MODELS := $(BASE) $(foreach s,$(SEEDS),s10_$(s))
@@ -15,7 +15,7 @@ REFS   := $(foreach r,pca-var historical oracle,$(r) $(r)_1 $(r)_2)
 MAIN   ?= base
 MAINS  := $(foreach s,$(SEEDS),$(MAIN)_$(s))
 
-.PHONY: slides setup test lint toy data sweep train finetune sample evaluate figures full fast notebook report $(addprefix fig-,$(FIGS) toy)
+.PHONY: slides setup test lint toy data sweep train finetune sample evaluate figures full fast notebook report $(addprefix fig-,$(FIGS) toy sweep)
 
 setup:
 	uv sync
@@ -60,7 +60,10 @@ fig-toy:
 $(addprefix fig-,$(FIGS)):
 	$(PY) scripts/figures.py $(@:fig-%=%) --config $(CONFIG)
 
-figures: fig-toy $(addprefix fig-,$(FIGS))
+fig-sweep:
+	$(PY) scripts/figures.py sweep --config $(CONFIG)
+
+figures: fig-toy fig-sweep $(addprefix fig-,$(FIGS))
 
 full: toy data sweep train finetune sample evaluate figures
 
