@@ -6,11 +6,13 @@ import numpy as np
 
 
 def error_stats(x) -> dict[str, float]:
-    """Same statistics as the paper: VaR_p is minus the p-quantile. We add the upper tail."""
+    """Same statistics as the paper: VaR_p is minus the p-quantile. We add the upper tail,
+    and abs1, the level exceeded in absolute value by 1% of the errors (both tails at once)."""
     x = np.asarray(x).ravel()
     q = np.percentile(x, [5, 2.5, 1, 99])
     return {"mean": x.mean(), "median": np.median(x), "std": x.std(),
-            "var5": -q[0], "var2.5": -q[1], "var1": -q[2], "upper1": q[3]}
+            "var5": -q[0], "var2.5": -q[1], "var1": -q[2], "upper1": q[3],
+            "abs1": np.percentile(np.abs(x), 99)}
 
 
 def episode_bootstrap(errors: dict, n_boot: int, rng, stat=error_stats):

@@ -18,7 +18,7 @@ Each question has one main measure and one threshold. A statement is made only i
 |---|---|---|---|
 | Q1 | Is the true law of tomorrow recovered? | Wasserstein-1 distance to the true law, in units of its standard deviation, averaged over five features (return, at-the-money 1 month and 1 year, skew, wing) | "recovered" if at most 1.5 times the distance between two independent samples of the true law; "better than Gaussian scenarios" if smaller on at least 4 features out of 5 |
 | Q2 | Does fine-tuning remove static arbitrage without damaging the law? | mean penalty L; distance of Q1 | "removes" if L falls by at least half; "without damage" if the distance grows by at most 10 % |
-| Q3 | Does the diffusion model hedge better? | 1 % VaR of the cumulative error, six straddles pooled; compared with delta-vega, Gaussian scenarios and the true law | the interval of the paired difference excludes 0. Three comparisons, so each interval has level 98.3 % |
+| Q3 | Does the diffusion model hedge better? | 1 % VaR of the cumulative error, six straddles pooled; compared with delta-vega, Gaussian scenarios and the true law | the interval of the paired difference excludes 0. Three comparisons, so each interval has level 98.3 %. The rule must hold for the 1 % VaR **and** for both tails at once (change 1) |
 | Q4 | Does reweighting help? | mean one-day drift of the hedging instruments; 1 % VaR as in Q3 | drift: falls by at least half; hedging: same rule as Q3, one interval at 95 % |
 
 ## Uncertainty
@@ -35,4 +35,9 @@ reward on standardised surfaces) is descriptive. It is reported without a claim 
 
 ## Changes
 
-None.
+1. **23 December 2026, before any evaluation of the final diffusion models. Both tails count.**
+   The 1 % VaR of the paper only looks at the cases where the target is worth less than the hedge.
+   While testing the small configuration (`make fast`, whose numbers have no meaning), a model
+   had a 1 % VaR of 6.1 points but an upper 1 % quantile of 29.1 points. A method could thus look
+   good while failing on the other side. For Q3 and Q4, "hedges better" now also requires a smaller
+   level exceeded by 1 % of the absolute errors, with the same interval rule.
