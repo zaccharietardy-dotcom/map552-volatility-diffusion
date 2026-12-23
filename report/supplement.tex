@@ -1,0 +1,37 @@
+\documentclass[a4paper]{article}
+\usepackage[a4paper, fancysections, titlepage]{polytechnique}
+\usepackage[english]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx, booktabs, array, float, caption, xcolor}
+\definecolor{linkblue}{RGB}{20,50,130}
+\hypersetup{colorlinks=true,linkcolor=linkblue,citecolor=linkblue,urlcolor=linkblue}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.7}
+\theoremstyle{plain}
+\newtheorem{proposition}{Proposition}
+\graphicspath{{figures/}}
+\newcommand{\figref}[1]{\hyperref[#1]{Figure~\ref*{#1}}}
+\newcommand{\tabref}[1]{\hyperref[#1]{Table~\ref*{#1}}}
+\newcommand{\secref}[1]{\hyperref[#1]{Section~\ref*{#1}}}
+\newcommand{\appref}[1]{\hyperref[#1]{Appendix~\ref*{#1}}}
+\newcommand{\propref}[1]{\hyperref[#1]{Proposition~\ref*{#1}}}
+\newcommand{\code}[1]{\mbox{\ttfamily\detokenize{#1}}}
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[RESULTS TO COME: #1]}}}
+
+\author{Zaccharie Tardy, \textcolor{red}{\textbf{[NAME OF MEMBER 2]}}, \textcolor{red}{\textbf{[NAME OF MEMBER 3]}}}
+\date{January 2027}
+\title[Supplement: full proofs]{Supplement: full proofs}
+\subtitle{Diffusion Models for Volatility Surfaces, MAP552 project 3b}
+\begin{document}
+\maketitle
+\pagenumbering{arabic}
+\input{proofs}
+\begin{thebibliography}{9}
+\bibitem{anderson1982} B.~D.~O.~Anderson. Reverse-time diffusion equation models. \emph{Stochastic Processes and their Applications} 12(3), 313--326, 1982.
+\end{thebibliography}
+\end{document}

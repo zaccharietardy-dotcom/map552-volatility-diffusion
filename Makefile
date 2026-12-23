@@ -13,7 +13,7 @@ TUNED  := $(foreach s,$(SEEDS),base_$(s)_ft-physical base_$(s)_ft-standardised)
 GEN    := $(MODELS) $(TUNED)
 SCEN   := pca-var oracle $(GEN)
 
-.PHONY: setup test lint toy data train finetune sample evaluate figures full fast notebook report $(addprefix fig-,$(FIGS) toy)
+.PHONY: slides setup test lint toy data train finetune sample evaluate figures full fast notebook report $(addprefix fig-,$(FIGS) toy)
 
 setup:
 	uv sync
@@ -61,4 +61,7 @@ fast:
 	$(MAKE) data train finetune sample evaluate $(addprefix fig-,$(FIGS)) CONFIG=configs/fast.yaml SEEDS=0
 
 report:
-	cd report && tectonic main.tex
+	cd report && tectonic main.tex && tectonic supplement.tex
+
+slides:
+	cd slides && tectonic main.tex

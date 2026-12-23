@@ -1,0 +1,278 @@
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\usetheme{Frankfurt}
+\useoutertheme[footline=authortitle]{miniframes}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage[default,scale=0.95]{opensans}
+\renewcommand{\familydefault}{\sfdefault}
+\usefonttheme{professionalfonts}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage[export]{adjustbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, shapes.geometric, calc}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins}
+
+% ---- Polytechnique colours
+\definecolor{polyblue}{RGB}{0,62,92}
+\definecolor{polylight}{RGB}{0,104,128}
+\definecolor{polyaccent}{RGB}{213,43,30}
+
+\definecolor{cellhigh}{RGB}{180,225,180}
+\definecolor{cellmid}{RGB}{220,240,200}
+\definecolor{cellmod}{RGB}{255,235,180}
+\definecolor{celllow}{RGB}{255,215,200}
+
+\setbeamercolor{structure}{fg=polyblue}
+\setbeamercolor{title}{fg=polyblue}
+\setbeamercolor{frametitle}{bg=polyblue, fg=white}
+\setbeamercolor{section in head/foot}{bg=polyblue, fg=white}
+\setbeamercolor{subsection in head/foot}{bg=polylight, fg=white}
+\setbeamercolor{author in head/foot}{bg=polyblue!85, fg=white}
+\setbeamercolor{title in head/foot}{bg=polyblue!70, fg=white}
+\setbeamercolor{date in head/foot}{bg=polylight, fg=white}
+\setbeamercolor{alerted text}{fg=polyaccent}
+\setbeamercolor{block title}{bg=polyblue!85, fg=white}
+\setbeamercolor{block body}{bg=polyblue!6, fg=black}
+\setbeamercolor{itemize item}{fg=polyblue}
+\setbeamercolor{itemize subitem}{fg=polylight}
+
+\setbeamercolor{background canvas}{bg=white}
+\setbeamercolor{normal text}{bg=white, fg=black}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{navigation symbols}{}
+
+% ---- Boxes
+\newtcolorbox{resultbox}[1][]{%
+  enhanced,
+  colback=polyblue!5,
+  colframe=polyblue,
+  boxrule=0.8pt,
+  arc=2pt,
+  fonttitle=\bfseries\color{white},
+  coltitle=white,
+  colbacktitle=polyblue,
+  title=#1,
+  left=8pt, right=8pt, top=4pt, bottom=4pt
+}
+
+\newtcolorbox{formulabox}{%
+  enhanced,
+  colback=white,
+  colframe=polyblue!70,
+  boxrule=0.6pt,
+  arc=2pt,
+  left=10pt, right=10pt, top=4pt, bottom=4pt
+}
+
+% ---- Footline: authors | title | n / N
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \hbox{%
+    \begin{beamercolorbox}[wd=.45\paperwidth,ht=2.5ex,dp=1ex,left]{author in head/foot}%
+      \hspace*{1ex}\usebeamerfont{author in head/foot}\insertshortauthor%
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.45\paperwidth,ht=2.5ex,dp=1ex,center]{title in head/foot}%
+      \usebeamerfont{title in head/foot}\insertshorttitle%
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.1\paperwidth,ht=2.5ex,dp=1ex,right]{date in head/foot}%
+      \usebeamerfont{date in head/foot}\insertframenumber\,/\,\inserttotalframenumber\hspace*{1ex}%
+    \end{beamercolorbox}%
+  }%
+  \vskip0pt%
+}
+
+\graphicspath{{../report/figures/}{./}}
+\newcommand{\todo}[1]{\begin{center}\fcolorbox{polyaccent}{polyaccent!6}{\parbox{0.86\linewidth}{\centering\color{polyaccent}\textbf{RESULT TO COME}\\\small #1}}\end{center}}
+\newcommand{\names}{Zaccharie Tardy, \textcolor{polyaccent!60!white}{[NAME OF MEMBER 2]}, \textcolor{polyaccent!60!white}{[NAME OF MEMBER 3]}}
+\newcommand{\backupbegin}{\newcounter{saved}\setcounter{saved}{\value{framenumber}}\renewcommand{\insertframenumber}{B}}
+\newcommand{\backupend}{\setcounter{framenumber}{\value{saved}}}
+\title[Diffusion models for volatility surfaces]{Diffusion models for volatility surfaces}
+\author[MAP552, project 3b]{Zaccharie Tardy}
+\date{January 2027}
+
+\begin{document}
+{
+\setbeamertemplate{headline}{}\setbeamertemplate{footline}{}
+\setbeamertemplate{background canvas}{\tikz[remember picture, overlay]\node at (current page.center)
+  {\includegraphics[width=\paperwidth, height=\paperheight, keepaspectratio]{beamerxbackground.jpg}};}
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    \node[anchor=north west, inner sep=0pt] at ([xshift=0.7cm, yshift=-0.7cm]current page.north west)
+      {\includegraphics[height=1.4cm, keepaspectratio]{beamerxlogo.pdf}};
+    \node[anchor=south west, inner sep=0pt, text width=0.66\paperwidth] at ([xshift=0.7cm, yshift=0.7cm]current page.south west) {%
+      \color{white}\sffamily
+      {\Large\bfseries Diffusion models for volatility surfaces, checked against a known law\par}\vspace{0.6em}
+      {\small\itshape MAP552 project 3b, after Han, Zhang, Torres, Acero and Xu (2026)\par}\vspace{1em}
+      {\footnotesize \names\par}\vspace{0.3em}
+      {\scriptsize École polytechnique, IP Paris, January 2027\par}};
+  \end{tikzpicture}
+\end{frame}
+}
+
+\section{Problem}
+\begin{frame}{Hedging needs a law for tomorrow}
+  \begin{center}\begin{tikzpicture}[node distance=0.55cm, box/.style={draw=polyblue, fill=polyblue!6, rounded corners=3pt, align=center, minimum height=1.15cm, text width=2.35cm, font=\small}, arr/.style={-{Stealth}, thick, polylight}]
+    \node[box] (a) {last 21 days\\ \scriptsize index + 99 vols};
+    \node[box, right=of a, fill=polyblue, text=white] (b) {diffusion\\model};
+    \node[box, right=of b] (c) {100 scenarios\\ \scriptsize for tomorrow};
+    \node[box, right=of c] (d) {hedge that fits\\ the scenarios};
+    \draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d);
+  \end{tikzpicture}\end{center}
+  \vspace{0.4em}
+  \begin{itemize}
+    \item On S\&P 500 options, the paper reports smaller tail losses than delta and delta-vega hedging.
+    \item On real data the true law of tomorrow is unknown. Has the model learned it?
+  \end{itemize}
+  \begin{resultbox}[Our approach]
+    Rebuild the method on a simulated market whose law is known, then compare the model with the truth.
+  \end{resultbox}
+\end{frame}
+
+\section{Model}
+\begin{frame}{Model and hypotheses}
+  \begin{columns}[T]
+    \column{0.53\textwidth}
+    \textbf{State of a day:} log-return and log implied volatilities, $11$ moneyness levels $\times$ $9$ maturities.\\[0.6em]
+    \textbf{Goal:} law of tomorrow $Z_0$ given the last $21$ days $c$.\\[0.6em]
+    \textbf{Static arbitrage:} call prices increase in maturity, decrease and are convex in strike. Penalty $L=\ell_1+\ell_2+\ell_3$.
+    \column{0.43\textwidth}
+    \begin{block}{Hypotheses}
+      \begin{itemize}
+        \item $21$ days carry the useful information
+        \item same law in training and test
+        \item the whole grid is quoted every day
+        \item one asset
+      \end{itemize}
+    \end{block}
+  \end{columns}
+  \vspace{0.6em}
+  \begin{formulabox}\centering
+    AD-Seq-Vol: diffusion model\qquad AD-Seq-Vol-FT: fine-tuned with $\ \mathbb E\,L+0.1\,\mathrm{KL}(P^\theta\|P^{\mathrm{pre}})$
+  \end{formulabox}
+\end{frame}
+
+\section{Derivations}
+\begin{frame}{Add noise, then run time backwards}
+  \[dZ_u=-\tfrac12g(u)Z_u\,du+\sqrt{g(u)}\,dW_u\quad\Longrightarrow\quad Z_u=\alpha_uZ_0+\beta_u\varepsilon,\qquad\alpha_u^2+\beta_u^2=1\]
+  \textbf{Reversal.} Take $\partial_up=\frac g2\nabla\!\cdot(zp)+\frac g2\Delta p$, reverse the clock ($q_u=p_{T-u}$), then use $\Delta q=\nabla\!\cdot(q\nabla\log q)$:
+  \[\partial_uq=-\nabla\!\cdot\Bigl(g\,\bigl[\tfrac12z+\nabla\log q\bigr]\,q\Bigr)+\tfrac g2\Delta q\]
+  \begin{resultbox}[Reversed process]
+    \centering$d\bar Z=g\,\bigl[\tfrac12\bar Z+\alert{\nabla\log p_{T-u}}(\bar Z)\bigr]du+\sqrt g\,d\bar W$\quad goes from pure noise to data. Only the \alert{score} is missing.
+  \end{resultbox}
+\end{frame}
+
+\begin{frame}{Learning the score means guessing the noise}
+  \begin{formulabox}\centering
+    $\mathbb E\,|s(Z_u)-\nabla\log p_u(Z_u)|^2=\mathbb E\,\bigl|s(Z_u)+\varepsilon/\beta_u\bigr|^2+\text{constant}$
+  \end{formulabox}
+  \begin{columns}[c]
+    \column{0.40\textwidth}
+    \small The network may output $\varepsilon$, $Z_0$ or $v=\alpha\varepsilon-\beta Z_0$:
+    \[\hat\varepsilon-\varepsilon=-\tfrac\alpha\beta(\hat Z_0-Z_0)=\alpha(\hat v-v)\]
+    Same loss, different difficulty: at $\beta=0.016$ an error on $Z_0$ is multiplied by \alert{$63$}.
+    \column{0.58\textwidth}
+    \includegraphics[width=\linewidth]{toy.pdf}
+  \end{columns}
+  \vspace{0.3em}\centering\small Check on a law whose score is known: outputting $v$ gives a smaller score error at every noise level.
+\end{frame}
+
+\section{Market}
+\begin{frame}{A market whose law is known}
+  \begin{columns}[c]
+    \column{0.36\textwidth}
+    \small\textbf{Bates model:} random variance and jumps, $r=0$, $P=Q$.\\[0.6em]
+    The surface depends on one hidden number, the variance. Tomorrow can be sampled exactly.\\[0.6em]
+    \textbf{Quote noise} of $2\,\%$, otherwise there is no arbitrage to correct.\\[0.6em]
+    $4\,600$ days to train, $5\times1\,200$ to test.
+    \column{0.62\textwidth}
+    \includegraphics[width=\linewidth]{market.pdf}
+  \end{columns}
+\end{frame}
+
+\section{Results}
+\begin{frame}{Is the law of tomorrow recovered?}
+  \todo{left: training and validation curves, setting chosen on validation only\\right: generated against true law, 20 days ahead}
+\end{frame}
+\begin{frame}{Static arbitrage, before and after fine-tuning}
+  \todo{frequency of violations: training data, true law, AD-Seq-Vol, AD-Seq-Vol-FT\\and the distance to the true law, to see what fine-tuning costs}
+\end{frame}
+\begin{frame}{Hedging: how far from the true law?}
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+    \small\begin{tabular}{lr}\toprule Cumulative error, points & 1\,\% VaR\\\midrule
+      Delta & 13.1\\ Delta-vega & 9.5\\ Gaussian scenarios & 5.6\\ \textcolor{polyaccent}{AD-Seq-Vol} & \textcolor{polyaccent}{to come}\\ \textcolor{polyaccent}{AD-Seq-Vol-FT} & \textcolor{polyaccent}{to come}\\ True law, on the grid & 3.9\\ True law, exact prices & 3.4\\\bottomrule\end{tabular}
+    \column{0.46\textwidth}
+    \small Straddles, $21$ days, index at $3\,000$.\\[0.5em]
+    The true law gives the best score that scenarios can reach. A simple Gaussian model is already much better than delta-vega.\\[0.5em]
+    The standard deviation is driven by a few jumps: we compare tails, with intervals.
+  \end{columns}
+\end{frame}
+
+\section{Extension}
+\begin{frame}{Extension: no arbitrage from one day to the next}
+  Correct surfaces can still announce a gain that does not exist. We keep the scenarios and change their weights:
+  \begin{formulabox}\centering
+    $\displaystyle\min_w\ \mathrm{KL}\bigl(w\,\|\,\tfrac1N\bigr)+\sum_i\frac{m_i(w)^2}{2\eta_i},\quad m(w)=\sum_kw_kx_k\qquad\Longrightarrow\qquad w_k\propto e^{\lambda\cdot x_k}$
+  \end{formulabox}
+  \small\begin{itemize}
+    \item Example: moves $-1,0,+2$ have mean $+\frac13$. Weights $0.436,\,0.346,\,0.218$ bring it to $0$.
+    \item Such positive weights exist if and only if there is no one-period arbitrage.
+    \item Known tool (weighted Monte Carlo, Avellaneda et al.\ 2001), new use here.
+  \end{itemize}
+  \todo{drift and 1\,\% VaR, before and after reweighting}
+\end{frame}
+
+\section{Critique}
+\begin{frame}{Critical discussion}
+  \begin{columns}[T]
+    \column{0.49\textwidth}
+    \begin{block}{The paper}
+      \small\begin{itemize}
+        \item One asset, slow sampling, static arbitrage only (its own limits)
+        \item Its re-implemented VolGAN has a \emph{better} 1\,\% VaR: $20.49$ against $21.33$ and $21.11$
+        \item No confidence interval, no repeated training
+      \end{itemize}
+    \end{block}
+    \column{0.49\textwidth}
+    \begin{block}{This study}
+      \small\begin{itemize}
+        \item Simulated market, one hidden factor
+        \item Overfitting: validation error rises after $4\,500$ steps
+        \item With a real risk premium, reweighting would erase it
+      \end{itemize}
+    \end{block}
+  \end{columns}
+  \todo{one-sentence conclusion}
+\end{frame}
+
+\backupbegin
+\begin{frame}{Backup: proof of score matching}
+  \begin{enumerate}
+    \item $\nabla_z\log p_{u|0}(z|z_0)=(\alpha z_0-z)/\beta^2=-\varepsilon/\beta$, since $Z_u|Z_0\sim N(\alpha Z_0,\beta^2I)$.
+    \item Expand both squares: $|s|^2$ is common, the squared targets do not depend on $s$.
+    \item Cross terms, with $p\,\nabla\log p=\nabla p$ and $p_u=\int p_{u|0}p_0$:
+    \[\mathbb E[s\cdot\nabla\log p_u]=\int s\cdot\nabla p_u=\iint s\cdot\nabla_zp_{u|0}(z|z_0)p_0(z_0)\,dz_0dz=\mathbb E[s\cdot\nabla\log p_{u|0}].\]
+  \end{enumerate}
+\end{frame}
+\begin{frame}{Backup: proof of the reweighting}
+  Let $\Lambda(\lambda)=\log\frac1N\sum_ke^{\lambda\cdot x_k}$, $w^\lambda_k\propto e^{\lambda\cdot x_k}$ and $F=\Lambda+\frac12\sum_i\eta_i\lambda_i^2$.
+  \begin{enumerate}
+    \item $0\le\mathrm{KL}(w\|w^\lambda)=\mathrm{KL}(w\|\frac1N)-\lambda\cdot m(w)+\Lambda(\lambda)$
+    \item $0\le\dfrac{(m_i+\eta_i\lambda_i)^2}{2\eta_i}=\dfrac{m_i^2}{2\eta_i}+\lambda_im_i+\dfrac{\eta_i\lambda_i^2}2$
+    \item Sum: objective $\ge-F(\lambda)$ for all $w$ and $\lambda$.
+    \item At the minimiser of $F$, $m+\eta\lambda=0$: both are equalities, the bound is reached.
+  \end{enumerate}
+\end{frame}
+\backupend
+\end{document}
