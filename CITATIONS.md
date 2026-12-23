@@ -32,5 +32,14 @@ is simulated by `src/voldiff/bates.py`.
 - R. Cont, M. Vuletić (2025). *Data-driven hedging with generative models*. SSRN 5282525. We could not read the
   article itself and rely on its description by Han et al.
 
+- H. Cao, M. Chen, Y. Han, R. Xu (2026). *Diffusion models for adaptive sequential data generation*. arXiv:2606.06007.
+- Y. Han, M. Razaviyayn, R. Xu (2024). *Stochastic control for fine-tuning diffusion models*. arXiv:2412.18164.
+- M. Davis, D. Hobson (2007). *The range of traded option prices*. Mathematical Finance 17(1), 1-14. Static arbitrage conditions.
+- P. Carr, D. Madan (1999). *Option valuation using the fast Fourier transform*. Journal of Computational Finance 2(4), 61-73.
+- M. Broadie, Ö. Kaya (2006). *Exact simulation of stochastic volatility and other affine jump diffusion processes*.
+  Operations Research 54(2), 217-231.
+- H. Akaike (1974). *A new look at the statistical model identification*. IEEE Transactions on Automatic Control 19(6), 716-723.
+
 ## Software
 NumPy, SciPy, PyTorch, pandas, Matplotlib, PyYAML. Exact versions are in `uv.lock`.
+The report layout uses the public `polytechnique` LaTeX package (LaTeX Project Public License).

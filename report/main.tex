@@ -49,10 +49,11 @@ day to the next, a direction that the authors leave open?
 \section{Model}\label{sec:model}
 
 \paragraph{State.} Day $t$ is described by the log-return $S_t$ of the index and by the log implied volatilities $X_t$ on a grid
-of $11$ moneyness levels ($0.6$ to $1.4$) and $9$ maturities (one day to one year). The goal is the law of
-$Z_0=(S_{t+1},X_{t+1})\in\mathbb R^{100}$ given the history $c$ of the last $21$ days.
+of $11$ moneyness levels ($0.6$ to $1.4$) and $9$ maturities (one day to one year). As in the paper, the return is repeated on the $99$ grid
+points. The goal is the law of $Z_0=(X_{t+1},S_{t+1},\dots,S_{t+1})\in\mathbb R^{198}$ given the history $c$ of the last $21$ days.
 
-\paragraph{Diffusion.} Noise is added progressively to $Z_0$ by an Ornstein--Uhlenbeck process,
+\paragraph{Diffusion.} The model follows AD-Seq~\cite{cao2026}, a sequential version of score-based
+diffusion~\cite{song2021}. Noise is added progressively to $Z_0$ by an Ornstein--Uhlenbeck process,
 \begin{equation}\label{eq:ou}
 dZ_u=-\tfrac12g(u)Z_u\,du+\sqrt{g(u)}\,dW_u,\qquad
 Z_u\mid Z_0\sim N\bigl(\alpha_uZ_0,\ \beta_u^2I\bigr),\quad \alpha_u^2+\beta_u^2=1,
@@ -64,36 +65,36 @@ d\bar Z_u=g(T-u)\Bigl[\tfrac12\bar Z_u+\nabla\log p_c(T-u,\bar Z_u)\Bigr]du+\sqr
 \end{equation}
 and $\bar Z_T$ has the law of $Z_0$ given $c$ (\propref{prop:reverse}). Sampling therefore only requires the score $\nabla\log p_c$.
 
-\paragraph{Learning the score.} The score is an unknown function of $(u,z,c)$, but it is also the solution of a regression
-(\propref{prop:dsm}): it minimises
+\paragraph{Learning the score.} The score is an unknown function of $(u,z,c)$, but it is also the solution of a
+regression~\cite{vincent2011} (\propref{prop:dsm}): it minimises
 \begin{equation}\label{eq:dsm}
 \min_s\ \int\mathbb E\Bigl|s(u,Z_u,c)-\frac{\alpha_uZ_0-Z_u}{\beta_u^2}\Bigr|^2\,\beta_u^2\,du .
 \end{equation}
 Example in dimension one: if $Z_0=2$, $\alpha_u=0.8$, $\beta_u=0.6$ and the noisy value is $Z_u=2.2$, the target is
 $(1.6-2.2)/0.36=-1.7$. The score points back towards the data. With the weight $\beta_u^2$, \eqref{eq:dsm} is the usual noise-prediction
-loss. A network may output $Z_0$, the noise or a mix $v$ of both: the loss is the same (\propref{prop:param}), but
+loss~\cite{ho2020}. A network may output $Z_0$, the noise or a mix $v$ of both~\cite{salimans2022}: the loss is the same (\propref{prop:param}), but
 the numerical difficulty is not (\secref{sec:known}).
 
 \paragraph{Network.} Each past day is one token of a causal Transformer (width $256$, $8$ layers, $4$ heads, as in the paper). The
 candidate for tomorrow is one more token, which attends to the past and to itself. We encode the past once and share it
-between all scenarios and all $200$ denoising steps. A causal Transformer run on the $22$ tokens would give the same output for much more work.
+between all scenarios and all $200$ denoising steps (cosine schedule~\cite{nichol2021}). A causal Transformer run on the $22$ tokens would give the same output for much more work.
 
-\paragraph{Static arbitrage and fine-tuning.} On one date, call prices must increase with maturity, decrease with strike and be convex in strike.
+\paragraph{Static arbitrage and fine-tuning.} On one date, call prices must increase with maturity, decrease with strike and be convex in strike~\cite{davishobson}.
 The penalty $L=\ell_1+\ell_2+\ell_3$ sums the violations of these three rules over the grid. AD-Seq-Vol-FT fine-tunes the
-network with
+network~\cite{han2024} with
 \begin{equation}\label{eq:ft}
 \min_\theta\ \mathbb E\,L(\hat Z^\theta)+0.1\cdot\mathrm{KL}\bigl(P^\theta\,\|\,P^{\text{pretrained}}\bigr),
 \end{equation}
 where the KL between the two reverse chains is an explicit sum of squares (\propref{prop:kl}). Only low-rank updates of the weights
-(LoRA, rank $8$) are trained.
+(LoRA~\cite{hu2022}, rank $8$) are trained.
 
-\paragraph{Hedging.} Given $N=100$ scenarios of the change $\Delta V$ of the target and $\Delta H^i$ of eight instruments, the hedge solves
+\paragraph{Hedging.} Given $N=100$ scenarios of the change $\Delta V$ of the target and $\Delta H^i$ of eight instruments, the hedge of Cont and Vuleti\'c~\cite{cont2025} solves
 \begin{equation}\label{eq:lasso}
 \min_{A,\varphi}\ \frac1N\sum_{k=1}^N\Bigl(\Delta V^{(k)}-A-\sum_i\varphi^i\Delta H^{i,(k)}\Bigr)^2
 +\alpha g_0\sum_ic^i\,\bigl|\varphi^i-\varphi^i_{\text{previous}}\bigr| ,
 \end{equation}
-where $c^i$ is half the bid-ask spread and $g_0$ is the initial value of the target. The absolute value keeps a position unchanged when trading it does not
-pay for its cost. The factor $\alpha$ is chosen by the Akaike criterion on the first day of the episode.
+a LASSO regression~\cite{tibshirani} where $c^i$ is half the bid-ask spread and $g_0$ is the initial value of the target. The absolute value keeps a position unchanged when trading it does not
+pay for its cost. The factor $\alpha$ is chosen by the Akaike criterion~\cite{akaike} on the first day of the episode.
 
 \section{A market whose law is known}\label{sec:market}
 We simulate a Bates model~\cite{bates1996}: stochastic volatility with jumps,
@@ -102,7 +103,8 @@ We simulate a Bates model~\cite{bates1996}: stochastic volatility with jumps,
 dV_t=\kappa(\theta-V_t)\,dt+\xi\sqrt{V_t}\,dB'_t ,
 \]
 with $\kappa=5$, $\theta=0.03$, $\xi=0.33$, correlation $-0.7$, $\lambda=0.5$ jumps per year of size $J\sim N(-0.08,0.08^2)$. Rates are zero and the real-world and pricing
-measures are equal, so every traded price is a martingale. Without jumps (Heston model), $9$ to $14$ of the $99$ grid
+measures are equal, so every traded price is a martingale. Option prices come
+from a damped Fourier integral~\cite{carrmadan}. The variance is drawn from its exact transition~\cite{broadiekaya}. Without jumps (Heston model~\cite{heston}), $9$ to $14$ of the $99$ grid
 volatilities could not be computed on the dates we tested, because the prices are too close to zero. With jumps, all can.
 
 As the true surface depends only on $V_t$, tomorrow's law can be sampled exactly. We add a $2\,\%$ quote
@@ -130,7 +132,7 @@ instruments in scenario $k$, scaled by their standard deviations, we solve
 \end{equation}
 The solution is $w_k\propto e^{\lambda\cdot x_k}$, where $\lambda\in\mathbb R^8$ minimises a smooth convex function
 (\propref{prop:dual}), which Newton's method solves at each date. This is a soft version of weighted Monte
-Carlo~\cite{avellaneda2001}. For $\eta\to0$, positive weights that cancel every mean change exist exactly when the scenarios contain no one-period
+Carlo~\cite{avellaneda2001}. Cont and Vuleti\'c~\cite{cont2023} reweight surfaces against static arbitrage. For $\eta\to0$, positive weights that cancel every mean change exist exactly when the scenarios contain no one-period
 arbitrage (\propref{prop:ftap}): this is the fundamental theorem of asset pricing on a finite set. We take
 $\eta_i=0.05+(\text{quote error of instrument }i)^2$, because a price known up to an error cannot be asked to be an exact martingale.
 RESULTS-TODO
@@ -138,15 +140,30 @@ RESULTS-TODO
 \section{Discussion}\label{sec:discussion}
 RESULTS-TODO
 
-\begin{thebibliography}{99}
-\bibitem{han2026} Y.~Han, J.~Y.~Zhang, M.~Torres, F.~Acero, R.~Xu. \emph{Diffusion models for dynamic volatility surface generation and data-driven hedging}. arXiv:2609.13402v4, 2026. Code: \url{https://github.com/yinbinhan/volatility-surface-simulation}.
+\begin{thebibliography}{99}\small\setlength{\itemsep}{1pt}
+\bibitem{han2026} Y.~Han, J.~Y.~Zhang, M.~Torres, F.~Acero, R.~Xu. \emph{Diffusion models for dynamic volatility surface generation and data-driven hedging}. arXiv:2609.13402v4, 2026. Code read for implementation details, not copied: \url{https://github.com/yinbinhan/volatility-surface-simulation}.
 \bibitem{volgan} M.~Vuleti\'c, R.~Cont. VolGAN: a generative model for arbitrage-free implied volatility surfaces. \emph{Applied Mathematical Finance} 31(4), 203--238, 2024.
-\bibitem{cont2025} R.~Cont, M.~Vuleti\'c. \emph{Data-driven hedging with generative models}. SSRN 5282525, 2025.
-\bibitem{bates1996} D.~S.~Bates. Jumps and stochastic volatility: exchange rate processes implicit in Deutsche Mark options. \emph{Review of Financial Studies} 9(1), 69--107, 1996.
-\bibitem{anderson1982} B.~D.~O.~Anderson. Reverse-time diffusion equation models. \emph{Stochastic Processes and their Applications} 12(3), 313--326, 1982.
+\bibitem{cao2026} H.~Cao, M.~Chen, Y.~Han, R.~Xu. \emph{Diffusion models for adaptive sequential data generation}. arXiv:2606.06007, 2026.
+\bibitem{song2021} Y.~Song, J.~Sohl-Dickstein, D.~P.~Kingma, A.~Kumar, S.~Ermon, B.~Poole. Score-based generative modeling through stochastic differential equations. \emph{ICLR}, 2021.
 \bibitem{vincent2011} P.~Vincent. A connection between score matching and denoising autoencoders. \emph{Neural Computation} 23(7), 1661--1674, 2011.
+\bibitem{ho2020} J.~Ho, A.~Jain, P.~Abbeel. Denoising diffusion probabilistic models. \emph{NeurIPS}, 2020.
+\bibitem{salimans2022} T.~Salimans, J.~Ho. Progressive distillation for fast sampling of diffusion models. \emph{ICLR}, 2022.
+\bibitem{nichol2021} A.~Nichol, P.~Dhariwal. Improved denoising diffusion probabilistic models. \emph{ICML}, 2021.
+\bibitem{davishobson} M.~H.~A.~Davis, D.~G.~Hobson. The range of traded option prices. \emph{Mathematical Finance} 17(1), 1--14, 2007.
+\bibitem{han2024} Y.~Han, M.~Razaviyayn, R.~Xu. \emph{Stochastic control for fine-tuning diffusion models: optimality, regularity, and convergence}. arXiv:2412.18164, 2024.
+\bibitem{hu2022} E.~J.~Hu et al. LoRA: low-rank adaptation of large language models. \emph{ICLR}, 2022.
+\bibitem{cont2025} R.~Cont, M.~Vuleti\'c. \emph{Data-driven hedging with generative models}. SSRN 5282525, 2025. Cited through~\cite{han2026}.
+\bibitem{tibshirani} R.~Tibshirani. Regression shrinkage and selection via the lasso. \emph{Journal of the Royal Statistical Society B} 58(1), 267--288, 1996.
+\bibitem{akaike} H.~Akaike. A new look at the statistical model identification. \emph{IEEE Transactions on Automatic Control} 19(6), 716--723, 1974.
+\bibitem{bates1996} D.~S.~Bates. Jumps and stochastic volatility: exchange rate processes implicit in Deutsche Mark options. \emph{Review of Financial Studies} 9(1), 69--107, 1996.
+\bibitem{carrmadan} P.~Carr, D.~Madan. Option valuation using the fast Fourier transform. \emph{Journal of Computational Finance} 2(4), 61--73, 1999.
+\bibitem{broadiekaya} M.~Broadie, \"O.~Kaya. Exact simulation of stochastic volatility and other affine jump diffusion processes. \emph{Operations Research} 54(2), 217--231, 2006.
+\bibitem{heston} S.~L.~Heston. A closed-form solution for options with stochastic volatility with applications to bond and currency options. \emph{Review of Financial Studies} 6(2), 327--343, 1993.
 \bibitem{avellaneda2001} M.~Avellaneda, R.~Buff, C.~Friedman, N.~Grandechamp, L.~Kruk, J.~Newman. Weighted Monte Carlo: a new technique for calibrating asset-pricing models. \emph{International Journal of Theoretical and Applied Finance} 4(1), 91--119, 2001.
+\bibitem{cont2023} R.~Cont, M.~Vuleti\'c. Simulation of arbitrage-free implied volatility surfaces. \emph{Applied Mathematical Finance} 30(2), 94--121, 2023.
+\bibitem{anderson1982} B.~D.~O.~Anderson. Reverse-time diffusion equation models. \emph{Stochastic Processes and their Applications} 12(3), 313--326, 1982.
 \end{thebibliography}
+\noindent\small\textbf{Software:} NumPy, SciPy, PyTorch, pandas, Matplotlib. The page layout is the public \texttt{polytechnique} \LaTeX\ package. No market data is used.\normalsize
 
 \appendix
 \input{proofs}
