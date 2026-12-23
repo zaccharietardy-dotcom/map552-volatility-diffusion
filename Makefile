@@ -58,6 +58,7 @@ evaluate:
 	$(RUN) hedge --config $(CONFIG) --tags $(foreach m,pca-var oracle $(MAINS),$(m)+rw $(m)+a0 $(m)+a0+rw)
 	$(RUN) table --config $(CONFIG)
 	$(PY) scripts/verdict.py --config $(CONFIG)
+	$(PY) scripts/checks.py --config $(CONFIG)
 
 # --- figures and tables ---------------------------------------------------------------
 fig-toy:

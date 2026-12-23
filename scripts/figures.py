@@ -23,10 +23,10 @@ BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN, VIOLET, RED = (
 INK, MUTED, GRID = "#191919", "#666666", "#e4e4e4"
 LABEL = {
     "unhedged": "Unhedged", "delta": "Delta", "delta-vega": "Delta-vega", "pca-var": "Gaussian scenarios",
-    "historical": "Historical moves", "moves": "AD-Seq-Vol, moves",
+    "historical": "Historical moves", "moves": "Diffusion, moves",
     "moves-ft-physical": "Moves, fine-tuned", "moves-ft-standardised": "Moves, fine-tuned (std. reward)",
-    "oracle": "True law (grid)", "oracle-exact": "True law (exact)", "base": "AD-Seq-Vol",
-    "s10": "AD-Seq-Vol, $s=10$", "ft-physical": "AD-Seq-Vol-FT", "ft-standardised": "FT, z-score reward",
+    "oracle": "True law (grid)", "oracle-exact": "True law (exact)", "base": "Diffusion, levels",
+    "s10": "Levels, $s=10$", "ft-physical": "Levels, fine-tuned", "ft-standardised": "Levels, fine-tuned (std. reward)",
     "training": "Training data", "true-redraw": "True law (second sample)",
 }
 ORDER = ["unhedged", "delta", "delta-vega", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "moves-ft-physical", "moves-ft-standardised", "s10", "oracle", "oracle-exact"]
@@ -151,20 +151,21 @@ def trajectory(run):
 
 def rollout(run):
     """Twenty-day recursive simulation against the true law."""
-    with np.load(run.out / f"rollout_{run.cfg['main']}_0.npz") as z:
+    main = run.cfg["main"]
+    with np.load(run.out / f"rollout_{main}_0.npz") as z:
         gen, true = z["log_iv"], z["true_log_iv"]
         rg, rt = z["ret"], z["true_ret"]
     k, days = 3 * N_M + 5, np.arange(1, gen.shape[1] + 1)
     fig, ax = plt.subplots(1, 2, figsize=(6.6, 2.3))
     n = len(gen) // 8
     v = lambda a: 100 * np.exp(a.reshape(8, n, *a.shape[1:])[..., k])
-    for a, c, lab in ((true, MUTED, "true law"), (gen, BLUE, "AD-Seq-Vol")):
+    for a, c, lab in ((true, MUTED, "true law"), (gen, COLOR[main], LABEL[main])):
         q = np.quantile(v(a)[4], [0.05, 0.5, 0.95], axis=0)
         ax[0].fill_between(days, q[0], q[2], color=c, alpha=0.18, lw=0)
         ax[0].plot(days, q[1], color=c, label=lab)
     ax[0].set(title="ATM one-month vol (%): median and 90% band", xlabel="days ahead")
     ax[0].legend()
-    for a, c, lab in ((rt, MUTED, "true law"), (rg, BLUE, "AD-Seq-Vol")):
+    for a, c, lab in ((rt, MUTED, "true law"), (rg, COLOR[main], LABEL[main])):
         ax[1].plot(days, 100 * a.cumsum(1).std(0), color=c, label=lab)
     ax[1].set(title="Std of cumulative return (%)", xlabel="days ahead")
     fig.tight_layout()

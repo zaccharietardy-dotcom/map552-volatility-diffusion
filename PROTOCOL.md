@@ -114,3 +114,8 @@ quote noise, the drift of the scenarios. It is reported without a claim of signi
    - The random generator bug had no visible effect on validation. With the same setting, the three old models score 1.194, 1.209 and
      1.175, the corrected one 1.223 (one seed). The weak volatility forecasts come from generating
      levels, not from the bug.
+14. **23 December 2026, evening. Additions that change no rule.** `scripts/verdict.py` also prints the paired gaps between
+   the reference methods (rows "Reference"). They describe, they answer no question. `scripts/checks.py` recomputes the
+   isolated numbers quoted in the report. `results/full/data.json` was still using an older threshold (any violation above rounding), it now uses 1e-4
+   like the rest. In figures, the models are called "levels" and "moves", since our levels version does not use the
+   noise schedule and the output of the authors.

@@ -1,0 +1,23 @@
+check,value
+"volatilities missing without jumps, variance at its 1% quantile",19
+"volatilities missing without jumps, variance at its 50% quantile",18
+"volatilities missing without jumps, variance at its 99% quantile",11
+"standard error of ln V given one noisy surface, median",0.011346
+standard deviation of the daily move of ln V,0.16441
+largest arbitrage penalty on clean training surfaces,0
+"smallest daily log-return, train",-0.22353
+"smallest daily log-return, val",-0.043698
+"smallest daily log-return, test0",-0.30166
+"smallest daily log-return, test1",-0.037374
+"smallest daily log-return, test2",-0.047989
+"smallest daily log-return, test3",-0.13682
+"smallest daily log-return, test4",-0.079873
+share of dates with an arbitrage among 100 true scenarios (112 dates),0.83929
+"share of the squared error in the worst episode, delta",0.86879
+"episodes in the worst 1 % of errors, delta",52
+"share of the squared error in the worst episode, delta-vega",0.90547
+"episodes in the worst 1 % of errors, delta-vega",66
+"share of the squared error in the worst episode, pca-var",0.91285
+"episodes in the worst 1 % of errors, pca-var",69
+"share of the squared error in the worst episode, oracle",0.86371
+"episodes in the worst 1 % of errors, oracle",80

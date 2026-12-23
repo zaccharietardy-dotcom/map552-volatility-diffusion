@@ -145,7 +145,7 @@
     \column{0.53\textwidth}
     \textbf{State of a day:} log-return and log implied volatilities, $11$ moneyness levels $\times$ $9$ maturities.\\[0.6em]
     \textbf{Goal:} the law of tomorrow, $Z_0$, given the last $21$~days.\\[0.6em]
-    \textbf{Static arbitrage:} call prices increase in maturity, decrease and are convex in strike. Penalty $L=\ell_1+\ell_2+\ell_3$.
+    \textbf{No static arbitrage:} call prices increase in maturity, decrease and are convex in strike. Penalty $L=\ell_1+\ell_2+\ell_3$.
     \column{0.43\textwidth}
     \begin{block}{Hypotheses}
       \begin{itemize}
@@ -211,17 +211,17 @@
     \column{0.49\textwidth}
     \todo{law of tomorrow: generated against true, 20 days ahead}
     \column{0.49\textwidth}
-    \todo{static arbitrage: training data, true law, AD-Seq-Vol, AD-Seq-Vol-FT}
+    \todo{static arbitrage: training data, true law, diffusion, fine-tuned}
   \end{columns}
-  \vspace{0.8em}\centering\small Seven settings compared on validation, rule written in advance. Levels (paper): $1.21$. \textbf{Daily moves: $1.02$}. Gaussian scenarios: $1$ (lower is better).
+  \vspace{0.8em}\centering\small Seven settings compared on validation, rule written in advance. Levels: $1.21$. \textbf{Daily moves: $1.02$}. Gaussian scenarios: $1$ (lower is better).
 \end{frame}
 \begin{frame}{Hedging: how far from the true law?}
   \begin{columns}[c]
     \column{0.55\textwidth}
     \small\begin{tabular}{lrr}\toprule Loss on the worse side, points & 95\,\% quantile & Runs\\\midrule
-      Delta & 6.3 & 1\\ Delta-vega & 5.0 & 1\\ Past moves drawn at random & 4.0 & 3\\ Gaussian scenarios & 3.7 & 3\\ \textcolor{polyaccent}{Diffusion, moves} & \textcolor{polyaccent}{to come} & 3\\ \textcolor{polyaccent}{Diffusion, levels (paper)} & \textcolor{polyaccent}{to come} & 3\\ \textcolor{polyaccent}{Diffusion, fine-tuned} & \textcolor{polyaccent}{to come} & 3\\ True law & 3.0 & 3\\\bottomrule\end{tabular}
+      Delta & 6.3 & 1\\ Delta-vega & 5.0 & 1\\ Past moves drawn at random & 4.0 & 3\\ Gaussian scenarios & 3.7 & 3\\ \textcolor{polyaccent}{Diffusion, moves} & \textcolor{polyaccent}{to come} & 3\\ \textcolor{polyaccent}{Diffusion, levels} & \textcolor{polyaccent}{to come} & 3\\ \textcolor{polyaccent}{Diffusion, fine-tuned} & \textcolor{polyaccent}{to come} & 3\\ True law & 3.0 & 3\\\bottomrule\end{tabular}
     \column{0.43\textwidth}
-    \small Straddles held $21$ days, index at $3\,000$. The true law also knows the hidden variance: it is a near-target.\\[0.5em]
+    \small Straddles held $21$ days, index at $3\,000$. The true law also knows the hidden variance: a reference that is hard to reach.\\[0.5em]
     \textbf{Loss:} absolute error $+$ costs paid. In the authors' code, costs \emph{lower} the VaR.\\[0.5em]
     \textbf{Room left} between Gaussian scenarios and the true law: $0.72$ point, $[0.50,\,0.99]$ over $280$ redrawn episodes.
   \end{columns}
@@ -243,7 +243,7 @@
       \[\min_w\mathrm{KL}(w\|\tfrac1N)+\textstyle\sum_i\frac{m_i(w)^2}{2\eta_i}\ \Rightarrow\ w_k\propto e^{\lambda\cdot x_k}\]
     \end{block}
   \end{columns}
-  \small Example: moves $-1,0,+2$ have mean $+\frac13$. Weights $0.436,\,0.346,\,0.218$ bring it to $0$. Known tool (Avellaneda et al.\ 2001), applied here to one-day changes.
+  \small Example: moves $-1,0,+2$ have mean $+\frac13$. Weights $0.436,\,0.346,\,0.218$ bring it to $0$ (limit $\eta\to0$). Known tool (Avellaneda et al.\ 2001), applied here to one-day changes.
   \todo{drift and tail losses, with and without $A$, before and after reweighting}
 \end{frame}
 
@@ -254,7 +254,7 @@
     \begin{block}{The paper}
       \small\begin{itemize}
         \item One asset, slow sampling, static arbitrage only (its own limits)
-        \item Its re-implemented VolGAN has a \emph{better} 1\,\% VaR: $20.49$ against $21.33$ and $21.11$
+        \item Its re-implemented VolGAN has a \emph{better} 1\,\% VaR ($20.49$ against $21.33$), a worse 5\,\% VaR and standard deviation
         \item No confidence interval, no repeated training
       \end{itemize}
     \end{block}
