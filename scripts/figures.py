@@ -24,13 +24,14 @@ INK, MUTED, GRID = "#191919", "#666666", "#e4e4e4"
 LABEL = {
     "unhedged": "Unhedged", "delta": "Delta", "delta-vega": "Delta-vega", "pca-var": "Gaussian scenarios",
     "historical": "Historical moves", "moves": "AD-Seq-Vol, moves",
+    "moves-ft-physical": "Moves, fine-tuned", "moves-ft-standardised": "Moves, fine-tuned (std. reward)",
     "oracle": "True law (grid)", "oracle-exact": "True law (exact)", "base": "AD-Seq-Vol",
     "s10": "AD-Seq-Vol, $s=10$", "ft-physical": "AD-Seq-Vol-FT", "ft-standardised": "FT, z-score reward",
     "training": "Training data", "true-redraw": "True law (second sample)",
 }
-ORDER = ["unhedged", "delta", "delta-vega", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "s10", "oracle", "oracle-exact"]
+ORDER = ["unhedged", "delta", "delta-vega", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "moves-ft-physical", "moves-ft-standardised", "s10", "oracle", "oracle-exact"]
 COLOR = {"training": MUTED, "true-redraw": MUTED, "pca-var": YELLOW, "historical": GREEN, "base": BLUE, "moves": MAGENTA, "s10": VIOLET,
-         "ft-physical": ORANGE, "ft-standardised": AQUA}
+         "ft-physical": ORANGE, "ft-standardised": AQUA, "moves-ft-physical": RED, "moves-ft-standardised": INK}
 FIG, TAB = Path("report/figures"), Path("report/tables")
 
 plt.rcParams.update({
@@ -43,9 +44,15 @@ plt.rcParams.update({
 
 
 def family(tag: str) -> str:
-    """base_0 -> base, base_0_ft-physical -> ft-physical, base_1+a0+rw -> base, oracle_2 -> oracle."""
+    """base_0 -> base, base_0_ft-physical -> ft-physical, base_1+a0+rw -> base, oracle_2 -> oracle.
+
+    moves_0_ft-physical -> moves-ft-physical.
+    """
     t = tag.split("+")[0]
-    return t.split("_")[-1] if "_ft-" in t else t.split("_")[0]
+    variant, *_, last = t.split("_") if "_" in t else (t, t)
+    if "_ft-" not in t:
+        return variant
+    return last if variant == "base" else f"{variant}-{last}"
 
 
 def save(fig, name):
@@ -126,7 +133,7 @@ def market(run):
 
 def trajectory(run):
     """Counterpart of Figure 2 of the paper: a generated three-day trajectory."""
-    with np.load(run.out / "rollout_base_0.npz") as z:
+    with np.load(run.out / f"rollout_{run.cfg['main']}_0.npz") as z:
         x, r, past = z["log_iv"], z["ret"], z["past_log_iv"]
     i = 2 * (len(x) // 8)
     fig, axes = plt.subplots(1, 4, figsize=(7, 2.1), sharey=True)
@@ -144,7 +151,7 @@ def trajectory(run):
 
 def rollout(run):
     """Twenty-day recursive simulation against the true law."""
-    with np.load(run.out / "rollout_base_0.npz") as z:
+    with np.load(run.out / f"rollout_{run.cfg['main']}_0.npz") as z:
         gen, true = z["log_iv"], z["true_log_iv"]
         rg, rt = z["ret"], z["true_ret"]
     k, days = 3 * N_M + 5, np.arange(1, gen.shape[1] + 1)
@@ -168,7 +175,7 @@ def arbitrage(run):
     """Counterpart of Figure 3 of the paper: frequency of violations above a threshold."""
     a = pd.read_csv(run.out / "arbitrage_samples.csv.gz")
     a["fam"] = a.model.map(family)
-    fams = [f for f in ("training", "true-redraw", "pca-var", "base", "moves", "ft-physical", "s10") if f in set(a.fam)]
+    fams = [f for f in ("training", "true-redraw", "pca-var", "base", "moves", "ft-physical", "moves-ft-physical", "s10") if f in set(a.fam)]
     fig, axes = plt.subplots(1, 3, figsize=(7, 2.5), sharey=True)
     x = np.r_[0, np.logspace(-7, 0, 120)]
     for ax, col, name in zip(axes, ("l1", "l2", "l3"), ("calendar", "call spread", "butterfly")):
@@ -319,7 +326,7 @@ def tables(run):
     t["fam"] = t.model.map(family)
     g = t.groupby(["fam", "feature"])[["w1", "abs_bias", "sd_ratio"]].mean().unstack()
     feats = {"return": "Return", "atm_1m": "ATM 1m", "atm_1y": "ATM 1y", "skew_1m": "Skew 1m"}
-    fams = [f for f in ("true-redraw", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "s10") if f in g.index]
+    fams = [f for f in ("true-redraw", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "moves-ft-physical", "moves-ft-standardised", "s10") if f in g.index]
     rows = [" & ".join([LABEL[f]] + [f"{g.loc[f, (s, k)]:.2f}" for k in feats for s in ("w1", "sd_ratio")]) + r" \\" for f in fams]
     top = " & " + " & ".join(rf"\multicolumn{{2}}{{c}}{{{v}}}" for v in feats.values()) + r" \\"
     body = [r"\begin{tabular}{l" + "rr" * len(feats) + "}", r"\toprule", top, " & " + " & ".join([r"$W_1$ & sd"] * len(feats)) + r" \\",

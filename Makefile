@@ -7,13 +7,14 @@ PY     := uv run python
 RUN    := $(PY) -m voldiff.pipeline
 FIGS   := for_slides market trajectory rollout law arbitrage hedging reweighting loss tables
 
-BASE   := $(foreach s,$(SEEDS),base_$(s))
-MODELS := $(BASE) $(foreach s,$(SEEDS),s10_$(s))
-TUNED  := $(foreach s,$(SEEDS),base_$(s)_ft-physical base_$(s)_ft-standardised)
+# the main variant is written once, in the configuration. The levels version (base) always goes with it
+MAIN   := $(shell sed -n 's/^main: *//p' $(CONFIG))
+JUDGED := $(sort base $(MAIN))
+MODELS := $(foreach v,$(JUDGED) s10,$(foreach s,$(SEEDS),$(v)_$(s)))
+TUNED  := $(foreach v,$(JUDGED),$(foreach s,$(SEEDS),$(v)_$(s)_ft-physical)) $(foreach s,$(SEEDS),$(MAIN)_$(s)_ft-standardised)
 GEN    := $(MODELS) $(TUNED)
 REFS   := $(foreach r,pca-var historical oracle,$(r) $(r)_1 $(r)_2)
-MAIN   ?= base
-MAINS  := $(foreach s,$(SEEDS),$(MAIN)_$(s))
+MAINS  := $(foreach v,$(JUDGED),$(foreach s,$(SEEDS),$(v)_$(s)))
 
 .PHONY: slides setup test lint toy data sweep train finetune sample evaluate figures full fast notebook report $(addprefix fig-,$(FIGS) toy sweep)
 
@@ -44,7 +45,7 @@ finetune:
 
 sample:
 	$(RUN) sample --config $(CONFIG) --tags $(GEN)
-	$(RUN) rollout --config $(CONFIG) --tags base_0
+	$(RUN) rollout --config $(CONFIG) --tags $(MAIN)_0
 
 evaluate:
 	$(RUN) law --config $(CONFIG) --tags pca-var historical $(GEN)

@@ -15,8 +15,12 @@ import pandas as pd
 from voldiff.metrics import LOSS_Q, episode_bootstrap, loss_stats
 from voldiff.pipeline import VIOLATION, Run
 
-MAIN, TUNED = r"base_\d+", r"base_\d+_ft-physical"
 FEATURES = ["return", "atm_1m", "skew_1m"]  # the two others are more than 80% quote noise
+
+
+def judged(run) -> str:
+    """The main variant, and the levels version of the paper next to it."""
+    return "(" + "|".join(sorted({run.cfg["main"], "base"})) + r")_\d+"
 
 
 def pick(names, pattern):
@@ -34,12 +38,12 @@ def law_and_arbitrage(run) -> list[dict]:
     def add(question, model, value, threshold, holds):
         rows.append({"question": question, "model": model, "value": value, "threshold": threshold, "holds": bool(holds)})
 
-    for m in pick(w.index, MAIN):
+    for m in pick(w.index, judged(run)):
         ratio = (w.loc[m] / w.loc["true-redraw"]).max()
         add("Q1 recovered (worst feature, ratio to the floor)", m, ratio, "<= 1.5", ratio <= 1.5)
         ratio = (w.loc[m] / w.loc["pca-var"]).max()
         add("Q1 better than Gaussian (worst feature, ratio)", m, ratio, "< 1", ratio < 1)
-    for m in pick(w.index, TUNED):
+    for m in pick(w.index, judged(run) + "_ft-physical"):
         base = m.split("_ft-")[0]
         for c, name in (("total", "mean penalty"), ("butterfly", "butterfly frequency")):
             fall = 1 - arb.loc[m, c] / arb.loc[base, c]
@@ -53,7 +57,7 @@ def hedging(run) -> list[dict]:
     """Q3 and Q4 on the worst-side loss. A negative difference is in favour of the model."""
     loss = {f.stem.removeprefix("hedge_"): np.load(f)["worst"] for f in sorted(run.dir.glob("hedge_*.npz"))}
     ref = {r: pick(loss, rf"{r}(_\d+)?") for r in ("delta-vega", "pca-var", "historical", "oracle")}
-    models = pick(loss, MAIN)
+    models = pick(loss, judged(run))
     used = {k for v in ref.values() for k in v} | {k for k in loss if k.split("+")[0] in models}
     loss = {k: loss[k] for k in sorted(used)}
     boot = episode_bootstrap(loss, run.cfg["eval"]["n_boot_main"], np.random.default_rng(6000), LOSS_Q)
@@ -84,8 +88,11 @@ def main():
     t = pd.DataFrame(law_and_arbitrage(run) + hedging(run))
     t.to_csv(run.out / "verdict.csv", index=False, float_format="%.5g")
     print(t.round(3).to_string(index=False))
-    print("\nHolds for every seed:")
-    print(t.groupby("question", sort=False).holds.agg(["all", "size"]).to_string())
+    t["variant"] = t.model.str.split("_").str[0]
+    t = t.assign(main=np.where(t.variant == run.cfg["main"], "main", "reported"))
+    s = t.groupby(["main", "variant", "question"], sort=False).agg(holds=("holds", "all"), seeds=("model", "nunique"))
+    print("\nHolds for every seed (the protocol asks for three):")
+    print(s.to_string())
 
 
 if __name__ == "__main__":

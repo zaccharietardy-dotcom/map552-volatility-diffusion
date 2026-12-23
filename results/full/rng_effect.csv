@@ -1,0 +1,5 @@
+model,validation_loss,return,atm_1m,skew_1m
+"before correction, seed 0",0.14721,1.0234,1.4085,1.1502
+"before correction, seed 1",0.14649,0.99241,1.4576,1.1765
+"before correction, seed 2",0.14661,0.99766,1.3803,1.1463
+"after correction, seed 0",0.14652,0.99054,1.4771,1.2026

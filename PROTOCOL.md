@@ -107,3 +107,10 @@ quote noise, the drift of the scenarios. It is reported without a claim of signi
      change. A drift of the index also moves the deltas (gamma). The effect is small, not zero. Q4 is unchanged.
    - Change 4 replaces change 1. The main loss already covers both sides, so the condition on the level
      exceeded by 1 % of the absolute errors no longer applies. The table of main questions is the rule.
+13. **23 December 2026, 18:52. Outcome of changes 7 and 8, before any test evaluation.** `scripts/select_setting.py` applied the rule.
+   - Retained: moves, dropout 0.1 (score 1.016). The lowest score is moves, dropout 0.3 (1.013), within the
+     tolerance of 0.01, and dropout 0.1 comes first in the list. Best levels version: dropout 0.1 (1.213).
+   - All seven scores are above 1: on validation, no diffusion model beats the Gaussian scenarios.
+   - The random generator bug had no visible effect on validation. With the same setting, the three old models score 1.194, 1.209 and
+     1.175, the corrected one 1.223 (one seed). The weak volatility forecasts come from generating
+     levels, not from the bug.
