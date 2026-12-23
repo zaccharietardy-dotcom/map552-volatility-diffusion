@@ -35,6 +35,8 @@ def main():
     a = ap.parse_args()
     run, t0, rows, scores = Run(a.config), time.time(), [], []
     model0, train0 = dict(run.cfg["model"]), dict(run.cfg["train"])
+    for v in run.cfg["variants"].values():  # the retained settings must not leak into the comparison
+        v.pop("model", None), v.pop("train", None)
     for name, (variant, model, opt) in TRIALS.items():
         left = a.max_seconds - (time.time() - t0)
         slug = "sweep_" + name.replace(", ", "_").replace(" ", "-")

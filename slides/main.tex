@@ -213,7 +213,7 @@
     \column{0.49\textwidth}
     \todo{static arbitrage: training data, true law, AD-Seq-Vol, AD-Seq-Vol-FT}
   \end{columns}
-  \centering\small Setting chosen on validation only. In a longer trial, the validation error rises after $4\,500$ steps: overfitting.
+  \centering\small Setting chosen among seven on validation only, by a rule written in advance.
 \end{frame}
 \begin{frame}{Hedging: how far from the true law?}
   \begin{columns}[c]
@@ -262,7 +262,7 @@
     \begin{block}{This study}
       \small\begin{itemize}
         \item Simulated market, one hidden factor
-        \item Overfitting in long training: small data set, large network
+        \item Small data set, large network: overfitting is checked on validation
         \item With a real risk premium, reweighting would erase it
       \end{itemize}
     \end{block}

@@ -103,11 +103,16 @@ class Run:
 
     def settings(self, variant: str, part: str) -> dict:
         """Everything that defines a saved model, compared before any file is reused."""
-        return {"model": self.cfg["model"], "variant": self.cfg["variants"][variant], "data": self.cfg["data"]} | self.cfg[part]
+        v = {k: x for k, x in self.cfg["variants"][variant].items() if k not in ("model", "train")}
+        return {"model": self.part("model", variant), "variant": v, "data": self.cfg["data"]} | self.part(part, variant)
+
+    def part(self, name: str, variant: str) -> dict:
+        """Section of the configuration, with the changes made by the variant if there are any."""
+        return self.cfg[name] | self.cfg["variants"][variant].get(name, {})
 
     # ---- models -----------------------------------------------------------------------
     def build(self, variant: str) -> Diffusion:
-        m = self.cfg["model"]
+        m = self.part("model", variant)
         net = Denoiser(STATE_DIM, HISTORY, m["dim"], m["depth"], m["heads"], m["ff_mult"], m["dropout"])
         return Diffusion(net, m["steps"], self.cfg["variants"][variant]["s"], m["param"])
 
@@ -138,7 +143,7 @@ class Run:
         base, space = tag.split("_ft-")
         variant, seed = base.split("_")
         _, tm, w = self.scaled(variant)
-        cfg = self.settings(variant, "finetune") | {"train": self.cfg["train"], "seed": int(seed), "reward_space": space}
+        cfg = self.settings(variant, "finetune") | {"train": self.part("train", variant), "seed": int(seed), "reward_space": space}
         if self.path(tag).exists():
             check_same(torch.load(self.path(tag), map_location="cpu", weights_only=False)["cfg"], cfg, self.path(tag))
             return True

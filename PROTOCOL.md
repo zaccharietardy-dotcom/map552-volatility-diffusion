@@ -75,3 +75,16 @@ quote noise, the drift of the scenarios. It is reported without a claim of signi
    version that generates levels, as in the paper, is reported next to it with the same measures.
 6. **Drift.** Its first definition was dominated by nearly worthless options on the last days. It is now measured on the index and on
    options worth more than one point, always next to the value of the true law. It has no threshold.
+7. **23 December 2026, 17:45, before the first of the seven settings was trained. Selection rule.**
+   The seven candidates are listed in `scripts/sweep.py`. No other candidate will be added.
+   - Sorting: one training with seed 0 each, score = mean of the three CRPS ratios on the validation path.
+   - The lowest score wins. Scores within 0.01 of the lowest count as ties. Among ties we take the first
+     in the order of the list, which starts with the choices closest to the paper.
+   - Only the retained setting is trained with the three seeds and evaluated on the test paths. If it generates
+     moves, the best candidate that generates levels is trained with three seeds too, as the paper's version.
+     The variant s = 10 uses the setting of the levels.
+   - All seven scores are reported.
+8. **Effect of the random generator bug.** The discarded models are compared with models trained
+   after the correction, on the validation path only. The result is reported whatever it is.
+9. The statistics of the paper (standard deviation, 5 %, 2.5 % and 1 % VaR of the cumulative error, costs
+   added as in the authors' code) stay in every table, next to our loss, to allow a comparison with the article.
