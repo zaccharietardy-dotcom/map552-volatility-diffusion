@@ -38,13 +38,13 @@
 \section{Introduction}\label{sec:intro}
 To hedge an option book, one needs a law for tomorrow: how will the index and the whole implied-volatility surface move together, given
 what was seen so far? Han et al.~\cite{han2026} learn this conditional law with a diffusion model, draw scenarios from it, then choose the hedge
-that works best on them. On S\&P~500 options they report smaller tail losses than delta, delta-vega and VolGAN~\cite{volgan} hedges.
+that works best on them. On S\&P~500 options they report smaller tail losses than delta and delta-vega hedges, and than the published results of VolGAN~\cite{volgan} over the full period.
 On real data, however, the true law of tomorrow is unknown: one cannot tell whether the model has learned it, nor whether a better law means a better hedge.
 We rebuild the method on a synthetic market where this law is known, then ask three questions. Is the conditional law recovered? How far is the
-hedge from the one computed with the true law? Can we exclude arbitrage from one day to the next, a direction left open by the authors?
+hedge from the one computed with the true law? What does a spurious one-day drift of the scenarios change, a direction left open by the authors?
 
 \section{Model and key derivations}\label{sec:model}
-Full proofs, step by step, are in the supplement of the repository (\code{report/supplement.pdf}).
+Step-by-step proofs for the diffusion and the reweighting are in a separate supplement (\code{report/supplement.pdf}).
 
 \paragraph{State.} A day is described by its log-return and its log implied volatilities on a grid of $11$ moneyness levels ($0.6$ to $1.4$) and $9$ maturities
 (one day to one year). As in the paper the return is repeated on the $99$ grid points, so $Z_0\in\mathbb R^{198}$. The goal is the law of tomorrow's $Z_0$ given the history $c$ of the
@@ -70,20 +70,21 @@ Started from $p_T\approx N(0,I)$, this process has law $p_0$ at the end (Anderso
 \mathbb E[s(Z_u)\!\cdot\!\nabla\log p_u(Z_u)]=\int\! s\cdot\nabla p_u=\mathbb E[s(Z_u)\!\cdot\!\nabla\log p_{u|0}(Z_u|Z_0)] .
 \]
 Expanding the squares, regression on the unknown score and regression on the known target $\nabla\log p_{u|0}=(\alpha_uZ_0-Z_u)/\beta_u^2=-\varepsilon/\beta_u$ differ by a
-constant~\cite{vincent2011}. With weight $\beta_u^2$ the loss is $\mathbb E|\hat\varepsilon-\varepsilon|^2$, the usual noise-prediction loss~\cite{ho2020}. The network may output $Z_0$ or
+constant~\cite{vincent2011}. With weight $\beta_u^2$, absent from the paper's equation but used in the authors' code, the minimiser is unchanged and the loss is $\mathbb E|\hat\varepsilon-\varepsilon|^2$, the usual noise-prediction loss~\cite{ho2020}. The network may output $Z_0$ or
 $v=\alpha_u\varepsilon-\beta_uZ_0$~\cite{salimans2022} instead, because
 \begin{equation}\label{eq:param}
 \hat\varepsilon-\varepsilon=-\tfrac{\alpha_u}{\beta_u}(\hat Z_0-Z_0)=\alpha_u(\hat v-v) .
 \end{equation}
-The loss is the same but not its difficulty. At our smallest noise level $\beta=0.016$, an error of $0.01$ on $Z_0$ becomes $0.63$ on the noise. We therefore output $v$. The authors output $Z_0$ with a
-cosine schedule~\cite{nichol2021} whose offset is $10$ instead of $0.008$, for which $\beta\ge0.1$.
+The loss is the same but not its difficulty. At our smallest noise level $\beta=0.016$, an error of $0.01$ on $Z_0$ becomes $0.63$ on the noise. We therefore output $v$. The authors' code outputs $Z_0$ with a
+cosine schedule~\cite{nichol2021} whose offset is $10$ instead of $0.008$. Its smallest $\beta$ is about $0.1$.
 
-\paragraph{Network.} Each past day is one token of a causal Transformer (width $256$, $8$ layers, $4$ heads, as in the paper). The candidate for tomorrow is a last
+\paragraph{Network.} Each past day is one token of a causal Transformer (width $256$, $8$ layers, $4$ heads, the size found in the authors' code). The candidate for tomorrow is a last
 token, which attends to the past and to itself. The past is encoded once for all scenarios and all $200$ denoising steps.
 
 \paragraph{Fine-tuning.} On one date, call prices must increase with maturity, decrease with strike and be convex in strike~\cite{davishobson}. The penalty $L=\ell_1+\ell_2+\ell_3$, which the authors
-take from~\cite{cont2023}, sums the violations over the grid. AD-Seq-Vol-FT minimises $\mathbb E\,L+0.1\,\mathrm{KL}(P^\theta\|P^{\text{pre}})$ over low-rank updates of the weights~\cite{han2024,hu2022}. Both reverse chains
-have Gaussian steps of equal variance $\sigma_k^2$, hence $\mathrm{KL}=\sum_k\mathbb E|\mu_k^\theta-\mu_k^{\text{pre}}|^2/(2\sigma_k^2)$ by the chain rule.
+take from~\cite{cont2023}, sums the violations over the grid. AD-Seq-Vol-FT trades $\mathbb E\,L$ against a KL penalty of strength $0.1$ over low-rank updates of the weights~\cite{han2024,hu2022}. The noisy steps of both reverse chains
+are Gaussian with equal variance $\sigma_k^2$, hence $\mathrm{KL}=\sum_k\mathbb E|\mu_k^\theta-\mu_k^{\text{pre}}|^2/(2\sigma_k^2)$ by the chain rule. We apply the strength $0.1$ to this KL \emph{per coordinate}, i.e.\ divided
+by $198$. The last denoising step is deterministic. It is not penalised, so the KL controls the law of the last noisy state ($\beta=0.016$).
 
 \paragraph{Hedging.} Given $N=100$ scenarios of the change $\Delta V$ of the target and $\Delta H^i$ of eight instruments, the hedge used by Han et al., after~\cite{cont2025}, solves
 \begin{equation}\label{eq:lasso}
@@ -91,7 +92,7 @@ have Gaussian steps of equal variance $\sigma_k^2$, hence $\mathrm{KL}=\sum_k\ma
 +\alpha g_0\sum_ic^i\,\bigl|\varphi^i-\varphi^i_{\text{previous}}\bigr| ,
 \end{equation}
 a LASSO~\cite{tibshirani} where $c^i$ is half the bid-ask spread and $g_0$ the initial value of the target. A position is left unchanged when trading it does not pay for its cost. The
-Akaike criterion~\cite{akaike} selects $\alpha$ on the first day.
+number $\alpha$ is chosen on the first day by a score of Akaike type~\cite{akaike}, computed on $100$ further scenarios as in the authors' code.
 
 \section{A market whose law is known}\label{sec:market}
 We simulate a Bates model~\cite{bates1996}, i.e.\ Heston's~\cite{heston} stochastic variance plus jumps:
@@ -100,8 +101,9 @@ We simulate a Bates model~\cite{bates1996}, i.e.\ Heston's~\cite{heston} stochas
 dV_t=\kappa(\theta-V_t)\,dt+\xi\sqrt{V_t}\,dB'_t ,
 \]
 $\kappa=5$, $\theta=0.03$, $\xi=0.33$, correlation $-0.7$, $\lambda=0.5$ jumps per year of size $J\sim N(-0.08,0.08^2)$. Rates are zero and the real-world and pricing
-measures coincide, so every price is a martingale. Prices come from a damped Fourier integral~\cite{carrmadan}, the variance from its exact transition~\cite{broadiekaya}. Without jumps, $9$ to $14$ of
-the $99$ volatilities could not be computed on the dates tested. The true surface depends only on $V_t$, so tomorrow's law can be sampled at will. A $2\,\%$ quote noise is added to
+measures coincide, so every price is a martingale. Prices come from a damped Fourier integral~\cite{carrmadan}, the variance from its exact transition~\cite{broadiekaya}. Without jumps, $8$ to $22$ of
+the $99$ volatilities cannot be computed, depending on $V_t$. The true surface depends only on $V_t$, so tomorrow's law can be sampled at will (up to a quadrature of the variance over the day). This law knows $V_t$, while the model
+only sees noisy surfaces. The gap is small: one surface locates $\ln V_t$ to about $0.01$, against a daily move of $0.12$. A $2\,\%$ quote noise is added to
 each volatility: without it no surface violates $L$ and fine-tuning would have nothing to correct. We use $4\,600$ days for training, $600$ for validation, five test paths of $1\,200$ days.
 \emph{Validation checks:} Fourier against Monte Carlo, Black--Scholes limit, martingale property, no violation on clean surfaces, all run as unit tests.
 
@@ -120,19 +122,22 @@ A method is called better only if both improve. This rule, like all our threshol
 (\code{PROTOCOL.md}).
 \todo{E4}
 
-\section{Extension: no arbitrage from one day to the next}\label{sec:dynamic}
-$L$ judges each surface alone. If the scenarios say that the index gains $1$ point on average while rates are zero, the hedge will try to earn a drift that does not
-exist. We keep the trained model and reweight its scenarios. With $x_k$ the price changes of the eight instruments in scenario $k$, in standard deviations,
+\section{Extension: a spurious drift from one day to the next}\label{sec:dynamic}
+$L$ judges each surface alone. Nothing prevents the scenarios from announcing an average gain on a traded option while rates are zero. What does it change for the hedge? In \eqref{eq:lasso} the
+optimal intercept is $A=\bar{\Delta V}-\varphi\cdot\bar{\Delta H}$. Substituting it leaves $\mathrm{Var}(\Delta V-\varphi\cdot\Delta H)$ plus costs: \emph{the hedge $\varphi$ only sees centred moves}. A drift is
+absorbed by $A$, which no portfolio can earn. With $A=0$ the criterion becomes variance plus squared mean, and the hedge does bet on the drift.
+
+We therefore keep the trained model, reweight its scenarios, and compare the hedges with and without $A$. With $x_k$ the price changes of the eight instruments in scenario $k$, each divided by its standard deviation,
 \begin{equation}\label{eq:rw}
 \min_{w}\ \mathrm{KL}\bigl(w\,\|\,\tfrac1N\bigr)+\sum_i\frac{m_i(w)^2}{2\eta_i},\quad m(w)=\sum_kw_kx_k ,\qquad\text{solved by } w_k\propto e^{\lambda\cdot x_k} .
 \end{equation}
 \emph{Proof.} Let $\Lambda(\lambda)=\log\frac1N\sum_ke^{\lambda\cdot x_k}$. For all $w,\lambda$: $\mathrm{KL}(w\|\frac1N)\ge\lambda\cdot m-\Lambda(\lambda)$ (a KL is non-negative) and
 $\frac{m_i^2}{2\eta_i}\ge-\lambda_im_i-\frac{\eta_i\lambda_i^2}2$ (a square is non-negative). The objective is thus at least $-F(\lambda)$ with $F=\Lambda+\frac12\sum_i\eta_i\lambda_i^2$. At the
-minimiser of the strictly convex $F$, where $m+\eta\lambda=0$, both are equalities. $\square$
+minimiser of $F$, strictly convex and coercive, $m+\eta\lambda=0$ and both are equalities. $\square$
 
-Only eight unknowns remain, found by Newton's method at each date. This is weighted Monte Carlo~\cite{avellaneda2001}, here applied to one-day changes rather than to the calibration of
-prices. When $\eta\to0$, positive weights with $m(w)=0$ exist exactly when the scenarios contain no one-period arbitrage: the fundamental theorem of asset pricing on a finite set. We
-take $\eta_i=0.05+(\text{quote error of instrument }i)^2$, because a price known up to an error need not be an exact martingale.
+This is weighted Monte Carlo~\cite{avellaneda2001}, here applied to one-day changes rather than to the calibration of prices. It reduces the drift to $m=-\eta\lambda$. It does not remove an arbitrage:
+positive weights do not change which scenarios are possible. Weights with $m(w)=0$ exist exactly when the scenarios contain no one-period arbitrage (fundamental theorem on a finite set), and
+$100$ scenarios of eight nearly redundant instruments often contain one, even under the true law. This is why a tolerance is needed. We take $\eta_i=0.05+(\text{quote error of instrument }i)^2$, in the same units.
 \todo{E5}
 
 \section{Discussion}\label{sec:discussion}

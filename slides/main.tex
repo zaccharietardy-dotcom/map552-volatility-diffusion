@@ -158,7 +158,7 @@
   \end{columns}
   \begin{formulabox}\raggedright
     \textbf{AD-Seq-Vol:} the diffusion model. \textbf{AD-Seq-Vol-FT:} the same, fine-tuned to reduce
-    \[\mathbb E\,L+0.1\,\mathrm{KL}(\text{new model}\,\|\,\text{old model}).\]
+    \[\mathbb E\,L+0.1\,\mathrm{KL}(\text{new model}\,\|\,\text{old model})\quad\text{\small(KL per coordinate)}.\]
     The KL penalty measures how far the new model moves from the old one. It stops the model from forgetting the market just to avoid arbitrage.
   \end{formulabox}
 \end{frame}
@@ -196,7 +196,7 @@
 \begin{frame}{A market whose law is known}
   \begin{columns}[T]
     \column{0.49\textwidth}
-    \textbf{Bates model:} random variance and jumps, zero rate, no risk premium. Everything depends on one hidden number, so tomorrow can be sampled exactly.
+    \textbf{Bates model:} random variance and jumps, zero rate, no risk premium. Everything depends on one hidden number, so the law of tomorrow is known.
     \column{0.47\textwidth}
     \textbf{Quote noise} of $2\,\%$: without it there is no arbitrage to correct.\\
     \textbf{Data:} $4\,600$ days to train, $5$ paths of $1\,200$ days to test.
@@ -213,32 +213,38 @@
     \column{0.49\textwidth}
     \todo{static arbitrage: training data, true law, AD-Seq-Vol, AD-Seq-Vol-FT}
   \end{columns}
-  \centering\small Training length chosen on validation only: the validation error rises after $4\,500$ steps.
+  \centering\small Setting chosen on validation only. In a longer trial, the validation error rises after $4\,500$ steps: overfitting.
 \end{frame}
 \begin{frame}{Hedging: how far from the true law?}
   \begin{columns}[c]
     \column{0.55\textwidth}
-    \small\begin{tabular}{lrc}\toprule Error in points & 1\,\% VaR & 95\,\% interval\\\midrule
+    \small\begin{tabular}{lrc}\toprule Cumulative error, points & 1\,\% VaR & 95\,\% interval\\\midrule
       Delta & 13.1 & 11.0 to 15.3\\ Delta-vega & 9.5 & 8.1 to 11.2\\ Gaussian scenarios & 5.6 & 5.2 to 6.2\\ \textcolor{polyaccent}{AD-Seq-Vol} & \textcolor{polyaccent}{to come} &\\ \textcolor{polyaccent}{AD-Seq-Vol-FT} & \textcolor{polyaccent}{to come} &\\ True law, on the grid & 3.9 & 3.5 to 4.5\\ True law, exact prices & 3.4 & 3.0 to 4.0\\\bottomrule\end{tabular}
     \column{0.43\textwidth}
-    \small Straddles held $21$ days, index at $3\,000$. The true law is the target for any generator.\\[0.5em]
+    \small Straddles held $21$ days, index at $3\,000$. The true law also knows the hidden variance: it is a near-target.\\[0.5em]
     \textbf{Few extreme points:} $5$ paths, $280$ episodes that do not overlap. The worst $1\,\%$ of errors comes from $50$ to $80$ of them. We redraw whole episodes, not days.\\[0.5em]
     Gaussian scenarios already gain $2.5$ to $5.4$ points over delta-vega.
   \end{columns}
 \end{frame}
 
 \section{Extension}
-\begin{frame}{Extension: no arbitrage from one day to the next}
-  Correct surfaces can still announce a gain that does not exist. We keep the scenarios and change their weights:
-  \begin{formulabox}\centering
-    $\displaystyle\min_w\ \mathrm{KL}\bigl(w\,\|\,\tfrac1N\bigr)+\sum_i\frac{m_i(w)^2}{2\eta_i},\quad m(w)=\sum_kw_kx_k\qquad\Longrightarrow\qquad w_k\propto e^{\lambda\cdot x_k}$
-  \end{formulabox}
-  \small\begin{itemize}
-    \item Example: moves $-1,0,+2$ have mean $+\frac13$. Weights $0.436,\,0.346,\,0.218$ bring it to $0$.
-    \item Such positive weights exist if and only if there is no one-period arbitrage.
-    \item Known tool (weighted Monte Carlo, Avellaneda et al.\ 2001), new use here.
-  \end{itemize}
-  \todo{drift and 1\,\% VaR, before and after reweighting}
+\begin{frame}{Extension: does a spurious drift matter?}
+  Correct surfaces can still announce an average gain that does not exist.
+  \begin{columns}[T]
+    \column{0.49\textwidth}
+    \begin{block}{In the paper's hedge: no}
+      \small The free constant $A$ absorbs every mean:
+      \[\min_A\ \to\ \mathrm{Var}(\Delta V-\varphi\cdot\Delta H)\]
+      The hedge $\varphi$ only sees centred moves.
+    \end{block}
+    \column{0.49\textwidth}
+    \begin{block}{Without $A$: yes}
+      \small The criterion becomes variance $+$ mean$^2$.\\ We then change the weights of the scenarios:
+      \[\min_w\mathrm{KL}(w\|\tfrac1N)+\textstyle\sum_i\frac{m_i(w)^2}{2\eta_i}\ \Rightarrow\ w_k\propto e^{\lambda\cdot x_k}\]
+    \end{block}
+  \end{columns}
+  \small Example: moves $-1,0,+2$ have mean $+\frac13$. Weights $0.436,\,0.346,\,0.218$ bring it to $0$. Known tool (Avellaneda et al.\ 2001), applied here to one-day changes.
+  \todo{drift and tail losses, with and without $A$, before and after reweighting}
 \end{frame}
 
 \section{Critique}
@@ -256,7 +262,7 @@
     \begin{block}{This study}
       \small\begin{itemize}
         \item Simulated market, one hidden factor
-        \item Overfitting: validation error rises after $4\,500$ steps
+        \item Overfitting in long training: small data set, large network
         \item With a real risk premium, reweighting would erase it
       \end{itemize}
     \end{block}
@@ -281,9 +287,9 @@
 \begin{frame}{Backup: proof of score matching}
   \begin{enumerate}
     \item $\nabla_z\log p_{u|0}(z|z_0)=(\alpha z_0-z)/\beta^2=-\varepsilon/\beta$, since $Z_u|Z_0\sim N(\alpha Z_0,\beta^2I)$.
-    \item Expand both squares: $|s|^2$ is common, the squared targets do not depend on $s$.
-    \item Cross terms, with $p\,\nabla\log p=\nabla p$ and $p_u=\int p_{u|0}p_0$:
-    \[\mathbb E[s\cdot\nabla\log p_u]=\int s\cdot\nabla p_u=\iint s\cdot\nabla_zp_{u|0}(z|z_0)p_0(z_0)\,dz_0dz=\mathbb E[s\cdot\nabla\log p_{u|0}].\]
+    \item Expand both squares: $|s|^2$ is common, the squared targets do not depend on $s$, all terms are integrable for $u>0$.
+    \item Cross terms, with $p\,\nabla\log p=\nabla p$ and $p_u=\int p_{u|0}(\cdot|z_0)\,p_0(dz_0)$ (dominated convergence):
+    \[\mathbb E[s\cdot\nabla\log p_u]=\int s\cdot\nabla p_u=\iint s\cdot\nabla_zp_{u|0}(z|z_0)\,p_0(dz_0)\,dz=\mathbb E[s\cdot\nabla\log p_{u|0}].\]
   \end{enumerate}
 \end{frame}
 \begin{frame}{Backup: proof of the reweighting}

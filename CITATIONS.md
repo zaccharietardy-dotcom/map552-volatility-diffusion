@@ -7,7 +7,7 @@ is simulated by `src/voldiff/bates.py`.
 - Y. Han, J. Y. Zhang, M. Torres, F. Acero, R. Xu (2026). *Diffusion models for dynamic volatility surface
   generation and data-driven hedging*. arXiv:2609.13402, version 4.
 - Authors' code: <https://github.com/yinbinhan/volatility-surface-simulation> (MIT). It was used as a
-  reference for details that the paper leaves open (noise schedule, loss weighting, hedge ratio cap,
+  reference for details that the paper leaves open (network size, output of the network, noise schedule, loss weighting, hedge ratio cap,
   choice of the LASSO penalty). None of it is copied here.
 
 ## Methods
@@ -26,10 +26,11 @@ is simulated by `src/voldiff/bates.py`.
 - M. Avellaneda, R. Buff, C. Friedman, N. Grandechamp, L. Kruk, J. Newman (2001). *Weighted Monte Carlo: a new technique for calibrating asset-pricing models*.
   International Journal of Theoretical and Applied Finance 4(1), 91-119. Entropic weights on scenarios.
 - R. Cont, M. Vuletić (2023). *Simulation of arbitrage-free implied volatility surfaces*. Applied Mathematical
-  Finance 30(2), 94-121. Scenario reweighting against static arbitrage.
+  Finance 30(2), 94-121. Source of the static arbitrage penalty, cited through Han et al.
 - M. Vuletić, R. Cont (2024). *VolGAN: a generative model for arbitrage-free implied volatility surfaces*.
   Applied Mathematical Finance 31(4), 203-238. We quote its published hedging results through Han et al.
-- R. Cont, M. Vuletić (2025). *Data-driven hedging with generative models*. SSRN 5282525. The article itself
+- R. Cont, M. Vuletić (2025). *Data-driven hedging with generative models*. SSRN 5282525
+  (cited by Han et al. as Annals of Operations Research). The article itself
   was not accessible. It is cited through its description by Han et al.
 
 - H. Cao, M. Chen, Y. Han, R. Xu (2026). *Diffusion models for adaptive sequential data generation*. arXiv:2606.06007.

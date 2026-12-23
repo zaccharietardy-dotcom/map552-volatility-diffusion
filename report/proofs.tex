@@ -25,11 +25,11 @@ The integrand is deterministic, so the integral is a centred Gaussian vector ind
 \subsection{Time reversal}
 
 \begin{proposition}\label{prop:reverse}
-Assume that $p_u$ is positive, smooth and decays fast enough, and that the Fokker--Planck equation below has a
-unique solution. Let $\bar Z$ solve
+Fix $\delta>0$. For $u\ge\delta$ the Gaussian noise makes $p_u$ positive and smooth, for any law of $Z_0$. Assume that $p_u$ decays fast
+enough and that the Fokker--Planck equation below has a unique solution on $[\delta,T]$. For $u\le T-\delta$, let $\bar Z$ solve
 $d\bar Z_u=g(T-u)\bigl[\tfrac12\bar Z_u+\nabla\log p_{T-u}(\bar Z_u)\bigr]du+\sqrt{g(T-u)}\,d\bar W_u$
-with $\bar Z_0\sim p_T$. Then $\bar Z_u$ has density $p_{T-u}$ for every $u$. In particular
-$\bar Z_T\sim p_0$.
+with $\bar Z_0\sim p_T$. Then $\bar Z_u$ has density $p_{T-u}$ for every $u\le T-\delta$. When $\delta\to0$,
+the law of $\bar Z_{T-\delta}$ converges to that of $Z_0$, since $Z_\delta\to Z_0$ almost surely.
 \end{proposition}
 \begin{proof}
 \emph{Step 1: forward equation.} The density of $Z$ solves
@@ -46,13 +46,16 @@ $\partial_u\rho_u=-\gamma\nabla\!\cdot\bigl(\tfrac12z\rho_u+\rho_u\nabla\log q_u
 $\Delta q$. The right-hand side becomes $-\tfrac12\gamma\nabla\!\cdot(zq_u)-\gamma\Delta q_u+\tfrac12\gamma\Delta q_u$,
 which is Step 2. Both densities start from $p_T$, so uniqueness gives $\rho_u=q_u$.
 \end{proof}
-This proves equality of the law at each time, which is all that sampling needs. Equality of the laws of the
+The restriction to $u\ge\delta$ is needed here: the return is repeated on $99$ coordinates, so $Z_0$ itself has no density in $\mathbb R^{198}$.
+This is also why the paper integrates the loss from some $u_0>0$.
+
+The proposition gives equality of the law at each time, which is all that sampling needs. Equality of the laws of the
 whole paths is due to Anderson~\cite{anderson1982}.
 
 \subsection{Denoising score matching}
 
 \begin{proposition}\label{prop:dsm}
-For every square-integrable $s$,
+Let $u>0$ and $\mathbb E|s(Z_u)|^2<\infty$. Then
 \[
 \mathbb E\,\bigl|s(Z_u)-\nabla\log p_u(Z_u)\bigr|^2
 =\mathbb E\,\Bigl|s(Z_u)-\tfrac{\alpha_uZ_0-Z_u}{\beta_u^2}\Bigr|^2+C_u ,
@@ -66,10 +69,12 @@ hence $\nabla_z\log p_{u|0}(z|z_0)=(\alpha_uz_0-z)/\beta_u^2$.
 \emph{Step 2: expand both squares.} The term $\mathbb E|s(Z_u)|^2$ is common and the squares of the targets do
 not involve $s$. Only the cross terms must be compared.
 
-\emph{Step 3: the cross terms agree.} Since $p_u(z)=\int p_{u|0}(z|z_0)p_0(z_0)\,dz_0$,
+\emph{Step 3: the cross terms agree.} We have $p_u(z)=\int p_{u|0}(z|z_0)\,p_0(dz_0)$. The gradient $\nabla_zp_{u|0}(z|z_0)$ is bounded uniformly in $(z,z_0)$ for
+fixed $u>0$, so dominated convergence allows to differentiate under the integral. The cross terms are integrable by Cauchy--Schwarz: the target $-\varepsilon/\beta_u$ is square integrable, and so is
+$\nabla\log p_u(Z_u)=\mathbb E[-\varepsilon/\beta_u\mid Z_u]$ by Jensen. Hence
 \[
 \mathbb E\bigl[s(Z_u)\!\cdot\!\nabla\log p_u(Z_u)\bigr]=\int s\cdot\nabla p_u\,dz
-=\iint s(z)\cdot\nabla_z\log p_{u|0}(z|z_0)\,p_{u|0}(z|z_0)p_0(z_0)\,dz_0dz ,
+=\iint s(z)\cdot\nabla_z\log p_{u|0}(z|z_0)\,p_{u|0}(z|z_0)\,p_0(dz_0)\,dz ,
 \]
 which is $\mathbb E[s(Z_u)\cdot\nabla_z\log p_{u|0}(Z_u|Z_0)]$.
 \end{proof}
@@ -118,9 +123,9 @@ sampler keeps $95\,\%$ of this standard deviation. With $\beta=0.1$ it keeps $45
 
 \begin{proposition}\label{prop:kl}
 Let $P$ and $Q$ be two reverse chains with the same start and Gaussian steps
-$N(\mu_k(x),\sigma_k^2I)$ and $N(\mu'_k(x),\sigma_k^2I)$. Then
+$N(\mu_k(x),\sigma_k^2I)$ and $N(\mu'_k(x),\sigma_k^2I)$, with $\sigma_k>0$. Then
 $\mathrm{KL}(P\|Q)=\sum_k\mathbb E_P\,|\mu_k(X_k)-\mu'_k(X_k)|^2/(2\sigma_k^2)$, and the KL divergence between the
-two generated laws is at most this value.
+two laws of the last state is at most this value.
 \end{proposition}
 \begin{proof}
 \emph{Step 1: chain rule.} The densities factorise along the chain and the initial laws cancel, so
@@ -130,9 +135,12 @@ $\sum_k\mathbb E_P\bigl[\mathrm{KL}(N(\mu_k,\sigma_k^2I)\|N(\mu_k',\sigma_k^2I))
 \emph{Step 2: one step.} For $X=\mu+\sigma\xi$ with $\xi\sim N(0,I)$, the log-ratio of the two Gaussians is
 $\bigl(|\mu-\mu'|^2+2\sigma\,\xi\cdot(\mu-\mu')\bigr)/(2\sigma^2)$. The second term has zero mean.
 
-\emph{Step 3: generated law.} The sample is a function of the path, and a function cannot increase the KL
+\emph{Step 3: last state.} It is a function of the path, and a function cannot increase the KL
 divergence (data-processing inequality).
 \end{proof}
+\emph{Scope.} Our sampler has $199$ noisy steps, then one deterministic step $Z_0=f_\theta(X_1)$. The proposition covers the noisy steps, so it bounds the divergence between the
+laws of $X_1$ (noise level $\beta=0.016$). It says nothing on the last step, whose map $f_\theta$ differs between the two models. In the code the KL is divided by the dimension $198$
+before the weight $0.1$ is applied. The authors' code uses another penalty, the unweighted gap between the two noise predictions, so the two strengths cannot be compared.
 
 \section{Entropic reweighting}
 
@@ -166,7 +174,21 @@ $\varphi$ with $\varphi\cdot x_k\ge0$ for all $k$ and $\varphi\cdot x_k>0$ for s
 \emph{Weights exclude arbitrage.} If such a $\varphi$ existed, then $0=\varphi\cdot\sum_kw_kx_k=\sum_kw_k\,\varphi\cdot x_k>0$.
 
 \emph{No arbitrage gives weights.} The set $C=\{\sum_kw_kx_k:\ w_k>0\}$ is convex. If $0\notin C$, the separation
-theorem in finite dimension gives $\varphi$ with $\varphi\cdot y\ge0$ on $C$, not identically zero on $C$. Letting all
+theorem in finite dimension (applied inside the span of $C$, where $C$ is open) gives $\varphi$ with $\varphi\cdot y\ge0$ on $C$, not identically zero on $C$. Letting all
 weights but one tend to $0$ gives $\varphi\cdot x_k\ge0$ for each $k$. As $\varphi$ is not zero on all of $C$, some
 $\varphi\cdot x_k$ is positive. This is an arbitrage, a contradiction. So $0\in C$, and the weights can be normalised.
+\end{proof}
+
+\paragraph{What the weights can and cannot do.} An arbitrage depends only on the set $\{x_k\}$. Positive weights leave this set unchanged, so they neither create nor remove an arbitrage. For $\eta>0$ the
+solution always exists, with a remaining drift $m=-\eta\lambda^*$. When $\eta=t\eta_0$ and $t\to0$: if $0$ is in the relative interior of the convex hull of the $x_k$ (no arbitrage), the limit weights are
+positive and $m=0$. If $0$ is on the relative boundary, $m\to0$ but some weights tend to $0$. If $0$ is outside, the drift cannot vanish.
+
+\begin{proposition}\label{prop:intercept}
+Let $w$ be fixed weights and $c(\varphi)$ any cost. Minimising $\sum_kw_k(y_k-A-\varphi\cdot x_k)^2+c(\varphi)$ over $A$ and $\varphi$ gives the same $\varphi$ if a constant $b_0$ is added to all $y_k$ and a
+constant vector $b$ to all $x_k$. With $A=0$ this is false in general.
+\end{proposition}
+\begin{proof}
+For fixed $\varphi$ the best $A$ is $\bar y-\varphi\cdot\bar x$, where bars are weighted means. What remains is $\sum_kw_k\bigl(y_k-\bar y-\varphi\cdot(x_k-\bar x)\bigr)^2+c(\varphi)$, which contains
+centred quantities only. With $A=0$ the criterion is this same variance plus $(\bar y-\varphi\cdot\bar x)^2+c(\varphi)$, which depends on the means. Example in dimension one without cost: $x=(-1,1)$, $y=(-1,1)$ gives
+$\varphi=1$. Adding $1$ to $x$ gives $x=(0,2)$, so $\varphi=1$ with a free $A$ but $\varphi=2/4=0.5$ with $A=0$.
 \end{proof}
