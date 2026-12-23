@@ -38,7 +38,8 @@ def _optimal(theta, sign, g, q, half, live, tol):
 def lasso(x, y, w, prev, thresh, n_iter: int = 40000, tol: float = 1e-7, intercept: bool = True):
     """min_{A, phi} sum_k w_k (y_k - A - phi.x_k)^2 + sum_i thresh_i |phi_i - prev_i|.
 
-    With a free A only centred moves matter: a drift of the scenarios cannot change phi.
+    With a free A only centred moves matter: a constant added to every price change cannot change phi.
+    A drift of the index is not exactly that, since option prices are curved, but the effect is small.
     intercept=False sets A = 0, and the criterion becomes variance plus squared mean.
 
     Batched coordinate descent. x: (B, N, d), y, w: (B, N), prev, thresh: (B, d).
@@ -176,7 +177,10 @@ class Backtest:
         return self.evaluate(out["phi"], out["a"]) | {"defect": out["defect"], "ess": out["ess"], "alpha": alpha}
 
     def _quote_error(self, j):
-        """Price error of today's hedging options caused by the noise on quoted volatility."""
+        """Price error of today's hedging options caused by the noise on quoted volatility.
+
+        Upper bound: interpolation averages 2 or 4 quotes, which reduces the error by up to a half.
+        """
         x, tau = self.x[:, j, None], (N_DAYS - j) * DT
         m = HEDGE_K / x
         vol = interp_vol(self.obs[self.days[:, j]], m, tau)

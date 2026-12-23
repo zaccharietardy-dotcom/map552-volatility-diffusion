@@ -56,7 +56,7 @@ class SurfaceMap:
     """Exact Bates surface as a function of the variance: v -> 99 log implied volatilities.
 
     The surface depends on the market state only through v, so we tabulate it once and
-    interpolate with cubic splines in ln v. Variances under 5e-4 (about one day in 5,000) are
+    interpolate with cubic splines in ln v. Variances under 5e-4 (about one day in 22,000) are
     clipped: the one-day m = 1.4 price falls below what double precision can resolve there.
     """
 

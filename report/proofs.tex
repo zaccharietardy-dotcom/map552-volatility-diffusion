@@ -187,6 +187,8 @@ positive and $m=0$. If $0$ is on the relative boundary, $m\to0$ but some weights
 Let $w$ be fixed weights and $c(\varphi)$ any cost. Minimising $\sum_kw_k(y_k-A-\varphi\cdot x_k)^2+c(\varphi)$ over $A$ and $\varphi$ gives the same $\varphi$ if a constant $b_0$ is added to all $y_k$ and a
 constant vector $b$ to all $x_k$. With $A=0$ this is false in general.
 \end{proposition}
+A drift of the index is not exactly a constant added to every price change, because option prices are curved. At expiry, a straddle struck at $3000$ with index moves $\pm30$ around $3000$ gives $y=(30,30)$ and $\varphi=0$.
+Moves $(0,60)$ give $y=(0,60)$ and $\varphi=1$. The effect is small when the drift is small compared with the daily moves.
 \begin{proof}
 For fixed $\varphi$ the best $A$ is $\bar y-\varphi\cdot\bar x$, where bars are weighted means. What remains is $\sum_kw_k\bigl(y_k-\bar y-\varphi\cdot(x_k-\bar x)\bigr)^2+c(\varphi)$, which contains
 centred quantities only. With $A=0$ the criterion is this same variance plus $(\bar y-\varphi\cdot\bar x)^2+c(\varphi)$, which depends on the means. Example in dimension one without cost: $x=(-1,1)$, $y=(-1,1)$ gives

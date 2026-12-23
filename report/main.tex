@@ -92,7 +92,7 @@ by $198$. The last denoising step is deterministic. It is not penalised, so the 
 +\alpha g_0\sum_ic^i\,\bigl|\varphi^i-\varphi^i_{\text{previous}}\bigr| ,
 \end{equation}
 a LASSO~\cite{tibshirani} where $c^i$ is half the bid-ask spread and $g_0$ the initial value of the target. A position is left unchanged when trading it does not pay for its cost. The
-number $\alpha$ is chosen on the first day by a score of Akaike type~\cite{akaike}, computed on $100$ further scenarios as in the authors' code. Trading the index is free.
+number $\alpha$ is chosen on the first day by a score of Akaike type~\cite{akaike}, computed on $100$ further scenarios as in the authors' code. Trading the index is free. An option that belongs to the target is never used to hedge it, so seven instruments remain when $m_0=0.9$ or $1.1$.
 
 \section{A market whose law is known}\label{sec:market}
 We simulate a Bates model~\cite{bates1996}, i.e.\ Heston's~\cite{heston} stochastic variance plus jumps:
@@ -124,8 +124,9 @@ read at its $95\,\%$ quantile. This rule was written on 23 December 2026 (\code{
 
 \section{Extension: a spurious drift from one day to the next}\label{sec:dynamic}
 $L$ judges each surface alone. Nothing prevents the scenarios from announcing an average gain on a traded option while rates are zero. What does it change for the hedge? In \eqref{eq:lasso} the
-optimal intercept is $A=\bar{\Delta V}-\varphi\cdot\bar{\Delta H}$. Substituting it leaves $\mathrm{Var}(\Delta V-\varphi\cdot\Delta H)$ plus costs: \emph{the hedge $\varphi$ only sees centred moves}. A drift is
-absorbed by $A$, which no portfolio can earn. With $A=0$ the criterion becomes variance plus squared mean, and the hedge does bet on the drift.
+optimal intercept is $A=\bar{\Delta V}-\varphi\cdot\bar{\Delta H}$. Substituting it leaves $\mathrm{Var}(\Delta V-\varphi\cdot\Delta H)$ plus costs: \emph{the hedge $\varphi$ only sees centred moves}. A constant
+added to the price changes is absorbed by $A$, which no portfolio can earn. A drift of the index is nearly of this kind: option prices are curved, so a gamma effect remains. For the straddle $m_0=0.9$ and index moves of $\pm30$, a drift of
+one point changes $\varphi$ from $0.941$ to $0.942$. With $A=0$ the criterion becomes variance plus squared mean, and the hedge does bet on the drift.
 
 We therefore keep the trained model, reweight its scenarios, and compare the hedges with and without $A$. With $x_k$ the price changes of the eight instruments in scenario $k$, each divided by its standard deviation,
 \begin{equation}\label{eq:rw}
@@ -136,8 +137,9 @@ $\frac{m_i^2}{2\eta_i}\ge-\lambda_im_i-\frac{\eta_i\lambda_i^2}2$ (a square is n
 minimiser of $F$, strictly convex and coercive, $m+\eta\lambda=0$ and both are equalities. $\square$
 
 This is weighted Monte Carlo~\cite{avellaneda2001}, here applied to one-day changes rather than to the calibration of prices. It reduces the drift to $m=-\eta\lambda$. It does not remove an arbitrage:
-positive weights do not change which scenarios are possible. Weights with $m(w)=0$ exist exactly when the scenarios contain no one-period arbitrage (fundamental theorem on a finite set), and
+positive weights do not change which scenarios are possible. Strictly positive weights with $m(w)=0$ exist exactly when the scenarios contain no one-period arbitrage (fundamental theorem on a finite set), and
 $100$ scenarios of eight nearly redundant instruments often contain one, even under the true law. This is why a tolerance is needed. We take $\eta_i=0.05+(\text{quote error of instrument }i)^2$, in the same units.
+This quote error is an upper bound, since interpolation averages several quotes.
 \todo{E5}
 
 \section{Discussion}\label{sec:discussion}

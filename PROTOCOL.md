@@ -98,3 +98,12 @@ quote noise, the drift of the scenarios. It is reported without a claim of signi
    - The three scenario draws of each reference are averaged. Their range is printed.
    - The standard deviation is not used to compare methods: one episode, which contains a one-day fall of 30 % in log price,
      carries most of the squared error of every hedged method.
+11. **23 December 2026, 18:30, after three of the seven scores. No rule changes.** The name of the main variant is
+   now read from the configuration by the verdict, the figures and the Makefile. The verdict script named the
+   levels version directly and would have ignored change 5 if a variant of moves had been retained. The quote error
+   used in the reweighting is an upper bound. It is kept as it is.
+12. **23 December 2026, before any evaluation of the new models. Two clarifications.**
+   - Change 2 says that a spurious drift cannot move the hedge ratios. This is exact for a constant added to every price
+     change. A drift of the index also moves the deltas (gamma). The effect is small, not zero. Q4 is unchanged.
+   - Change 4 replaces change 1. The main loss already covers both sides, so the condition on the level
+     exceeded by 1 % of the absolute errors no longer applies. The table of main questions is the rule.
