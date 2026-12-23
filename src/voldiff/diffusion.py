@@ -117,6 +117,13 @@ def lr_at(step: int, total: int, lr: float, warmup: float = 0.05) -> float:
     return lr * (0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * (step - w) / max(1, total - w))))
 
 
+def stalled(history, patience) -> bool:
+    """True if the validation loss has not improved during the last patience steps."""
+    if not patience or not history:
+        return False
+    return history[-1][0] - min(history, key=lambda h: h[2])[0] >= patience
+
+
 def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_seconds: float = math.inf):
     """AdamW with weight averaging and validation-based model selection.
 
@@ -132,7 +139,7 @@ def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_se
     if path.exists():
         ck = torch.load(path, map_location=dev, weights_only=False)
         state = ck["state"]
-        if state["step"] >= cfg["steps"]:
+        if state["step"] >= cfg["steps"] or stalled(state["history"], cfg.get("patience")):
             diff.load_state_dict(ck["best_model"])
             return True
         diff.load_state_dict(ck["model"]), ema.load_state_dict(ck["ema"]), opt.load_state_dict(ck["opt"])
@@ -172,6 +179,8 @@ def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_se
                          "best_model": best_model, "cfg": cfg}, path)
             s, tr, vl = state["history"][-1]
             log(f"step {s:6d}  train {tr:.4f}  val {vl:.4f}  best {state['best']:.4f}  {time.time() - t0:.0f}s")
+            if stalled(state["history"], cfg.get("patience")):
+                break
             if time.time() - t0 > max_seconds and state["step"] < cfg["steps"]:
                 return False
     diff.load_state_dict(best_model)

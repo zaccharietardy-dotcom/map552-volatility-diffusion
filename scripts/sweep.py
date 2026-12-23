@@ -14,6 +14,7 @@ from voldiff.diffusion import device, train
 from voldiff.pipeline import Run
 
 TRIALS = {
+    "steps18000_lr3e-4": ({}, {"steps": 18000, "lr": 3e-4, "patience": 2500}),
     "steps6000_lr3e-4": ({}, {"steps": 6000, "lr": 3e-4}),
     "steps6000_lr1e-4": ({}, {"steps": 6000, "lr": 1e-4}),
     "steps6000_lr3e-4_drop0.3": ({"dropout": 0.3}, {"steps": 6000, "lr": 3e-4}),
@@ -28,7 +29,7 @@ def main():
     a = ap.parse_args()
     run, t0, rows, done = Run(a.config), time.time(), [], True
     _, w = run.scaled()
-    base = dict(run.cfg["model"])
+    base = run.cfg["model"] | {"dropout": 0.1}  # starting point of the comparison
     for name, (model, opt) in TRIALS.items():
         left = a.max_seconds - (time.time() - t0)
         path = run.dir / f"sweep_{name}.pt"

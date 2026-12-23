@@ -13,7 +13,7 @@ TUNED  := $(foreach s,$(SEEDS),base_$(s)_ft-physical base_$(s)_ft-standardised)
 GEN    := $(MODELS) $(TUNED)
 SCEN   := pca-var oracle $(GEN)
 
-.PHONY: slides setup test lint toy data train finetune sample evaluate figures full fast notebook report $(addprefix fig-,$(FIGS) toy)
+.PHONY: slides setup test lint toy data sweep train finetune sample evaluate figures full fast notebook report $(addprefix fig-,$(FIGS) toy)
 
 setup:
 	uv sync
@@ -30,6 +30,9 @@ toy:
 
 data:
 	$(RUN) data --config $(CONFIG)
+
+sweep:
+	$(PY) scripts/sweep.py --config $(CONFIG)
 
 train:
 	$(RUN) train --config $(CONFIG) --tags $(MODELS)
@@ -55,7 +58,7 @@ $(addprefix fig-,$(FIGS)):
 
 figures: fig-toy $(addprefix fig-,$(FIGS))
 
-full: toy data train finetune sample evaluate figures
+full: toy data sweep train finetune sample evaluate figures
 
 fast:
 	$(MAKE) data train finetune sample evaluate $(addprefix fig-,$(FIGS)) CONFIG=configs/fast.yaml SEEDS=0
