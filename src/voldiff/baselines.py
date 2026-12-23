@@ -1,4 +1,4 @@
-"""Simple Gaussian scenario generator: PCA factors with VAR(1) dynamics."""
+"""Two simple scenario generators: Gaussian factors, and resampled past moves."""
 
 from __future__ import annotations
 
@@ -31,3 +31,17 @@ class PcaVar:
         mu = self._design(ret, log_iv) @ self.coef
         x = mu[:, None] + rng.standard_normal((len(mu), n, mu.shape[1])) @ self.root.T
         return x[..., 0], x[..., 1:]
+
+
+class Historical:
+    """Tomorrow = today's surface plus a one-day move drawn at random from the training path.
+
+    No model and no conditioning on the level of volatility: a floor for any learned generator.
+    """
+
+    def __init__(self, ret, log_iv):
+        self.ret, self.move = ret[1:], np.diff(log_iv, axis=0)
+
+    def sample(self, ret, log_iv, n: int, rng):
+        k = rng.integers(0, len(self.ret), (len(log_iv), n))
+        return self.ret[k], log_iv[:, None] + self.move[k]

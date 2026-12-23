@@ -76,6 +76,40 @@ class Scaler:
         return np.asarray(z, dtype=float) * self.std + self.mean
 
 
+@dataclass
+class Target:
+    """What the network generates: tomorrow's state (levels) or its change since today (moves).
+
+    Both describe the same conditional law, since today's surface is part of the history. With
+    moves the network does not have to reproduce today's level, which it reads through noise.
+    The return is generated as it is in both cases.
+    """
+
+    moves: bool
+    scaler: Scaler
+
+    @classmethod
+    def fit(cls, x, moves: bool):
+        """x: consecutive states (T, 198) of the training path."""
+        return cls(moves, Scaler.fit(x[1:] - cls._anchor(x[:-1], moves)))
+
+    @staticmethod
+    def _anchor(today, moves: bool):
+        out = np.zeros_like(today)
+        if moves:
+            out[..., :N_GRID] = today[..., :N_GRID]
+        return out
+
+    def anchor(self, today):
+        return self._anchor(today, self.moves)
+
+    def encode(self, tomorrow, today):
+        return self.scaler.transform(tomorrow - self.anchor(today))
+
+    def decode(self, z, today):
+        return self.scaler.inverse(z) + self.anchor(today)
+
+
 def windows(z: np.ndarray, history: int = HISTORY):
     """Overlapping windows. Returns (past, target) of shapes (n, 21, d) and (n, d)."""
     idx = np.arange(len(z) - history)[:, None] + np.arange(history)

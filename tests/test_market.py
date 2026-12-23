@@ -94,11 +94,12 @@ def test_penalties_detect_each_violation(smap):
     import torch
 
     base = smap(np.array([0.03]))[0].reshape(TAU_GRID.size, M_GRID.size)
-    cal, bf = base.copy(), base.copy()
+    cal, bf, cs = base.copy(), base.copy(), base.copy()
+    cs[6, 6] += 1.0  # a call more expensive than the one with a lower strike
     cal[4, 5] -= 0.5
     bf[4, 5] += 0.3
-    pen = penalties(np.stack([base, cal, bf]).reshape(3, -1))
-    assert pen["l1"][1] > 0 and pen["l3"][2] > 0
+    pen = penalties(np.stack([base, cal, bf, cs]).reshape(4, -1))
+    assert pen["l1"][1] > 0 and pen["l3"][2] > 0 and pen["l2"][3] > 0
     total = pen["l1"] + pen["l2"] + pen["l3"]
-    got = penalty_torch(torch.tensor(np.stack([base, cal, bf]).reshape(3, -1))).numpy()
+    got = penalty_torch(torch.tensor(np.stack([base, cal, bf, cs]).reshape(4, -1))).numpy()
     np.testing.assert_allclose(got, total, atol=1e-10)

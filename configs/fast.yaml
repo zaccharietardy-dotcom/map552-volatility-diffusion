@@ -2,8 +2,9 @@
 name: fast
 data: {n_train: 1500, n_val: 300, n_test: 300, test_paths: 2, test_seed: 3000, noise: 0.02}
 model: {dim: 64, depth: 2, heads: 4, ff_mult: 2, dropout: 0.0, steps: 50, param: v}
-variants: {base: {s: 0.008}, s10: {s: 10.0}}
+# base generates tomorrow's surface, moves its change since today, s10 uses the noise offset of the authors' code
+variants: {base: {s: 0.008}, moves: {s: 0.008, moves: true}, s10: {s: 10.0}}
 train: {steps: 600, batch: 128, copies: 4, lr: 1.0e-3, ema: 0.99, eval_every: 200}
 finetune: {steps: 10, batch: 8, copies: 4, lr: 1.0e-3, kl_weight: 0.1, rank: 8}
 sample: {n: 50, batch: 64}
-eval: {law_every: 5, eta: 0.05, n_boot: 200}
+eval: {law_every: 5, eta: 0.05, n_boot: 200, n_boot_main: 1000}

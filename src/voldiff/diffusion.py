@@ -117,6 +117,12 @@ def lr_at(step: int, total: int, lr: float, warmup: float = 0.05) -> float:
     return lr * (0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * (step - w) / max(1, total - w))))
 
 
+def check_same(saved: dict, now: dict, path) -> None:
+    """Refuse to continue or reuse a file made with other settings."""
+    if saved != now:
+        raise ValueError(f"{path} was made with other settings. Move it away first.\n saved: {saved}\n now:   {now}")
+
+
 def stalled(history, patience) -> bool:
     """True if the validation loss has not improved during the last patience steps."""
     if not patience or not history:
@@ -138,6 +144,7 @@ def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_se
     state = {"step": 0, "best": math.inf, "history": []}
     if path.exists():
         ck = torch.load(path, map_location=dev, weights_only=False)
+        check_same(ck["cfg"], cfg, path)
         state = ck["state"]
         if state["step"] >= cfg["steps"] or stalled(state["history"], cfg.get("patience")):
             diff.load_state_dict(ck["best_model"])
@@ -146,7 +153,11 @@ def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_se
         best_model = ck["best_model"]
     else:
         best_model = {k: v.clone() for k, v in diff.state_dict().items()}
-    torch.manual_seed(cfg["seed"] + state["step"])
+    # One seed per evaluation interval. torch.get_rng_state only covers the CPU, so saving and restoring the
+    # state would replay the same GPU draws after each evaluation. This also makes a resumed run
+    # identical to an uninterrupted one.
+    reseed = lambda: torch.manual_seed(1_000_003 * (cfg["seed"] + 1) + state["step"])
+    reseed()
     t0, running = time.time(), 0.0
     while state["step"] < cfg["steps"]:
         diff.train()
@@ -165,11 +176,10 @@ def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_se
                 a.lerp_(b, 1 - decay)
         running += loss.detach()
         if state["step"] % cfg["eval_every"] == 0 or state["step"] == cfg["steps"]:
-            rng = torch.get_rng_state()
             torch.manual_seed(12345)  # same noise at each evaluation
             with torch.no_grad():
                 vl = float(np.mean([ema.loss(v_past, v_target, 8).item() for _ in range(4)]))
-            torch.set_rng_state(rng)
+            reseed()
             state["history"].append((state["step"], float(running) / cfg["eval_every"], vl))
             running = 0.0
             if vl < state["best"]:

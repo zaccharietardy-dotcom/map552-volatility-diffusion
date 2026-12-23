@@ -1,33 +1,50 @@
-"""Tracking-error statistics, block-bootstrap intervals and distribution distances."""
+"""Tracking-error statistics, episode-bootstrap intervals and distribution distances."""
 
 from __future__ import annotations
 
 import numpy as np
 
+# Quantile levels read on the signed error (paper) and on the worst-side loss (main criterion).
+ERROR_Q = {"var5": 0.05, "var2.5": 0.025, "var1": 0.01, "upper1": 0.99}
+LOSS_Q = {"q95": 0.95, "q99": 0.99}
+
 
 def error_stats(x) -> dict[str, float]:
-    """Same statistics as the paper: VaR_p is minus the p-quantile. We add the upper tail,
-    and abs1, the level exceeded in absolute value by 1% of the errors (both tails at once)."""
+    """Same statistics as the paper: VaR_p is minus the p-quantile. We add the upper tail."""
     x = np.asarray(x).ravel()
-    q = np.percentile(x, [5, 2.5, 1, 99])
-    return {"mean": x.mean(), "median": np.median(x), "std": x.std(),
-            "var5": -q[0], "var2.5": -q[1], "var1": -q[2], "upper1": q[3],
-            "abs1": np.percentile(np.abs(x), 99)}
+    q = {k: np.quantile(x, p) for k, p in ERROR_Q.items()}
+    return {"mean": x.mean(), "median": np.median(x), "std": x.std()} | {
+        k: -v if k.startswith("var") else v for k, v in q.items()}
 
 
-def episode_bootstrap(errors: dict, n_boot: int, rng, stat=error_stats):
-    """Percentile intervals, resampling whole episodes jointly for all methods.
+def loss_stats(x) -> dict[str, float]:
+    """Mean and upper quantiles of a non-negative loss."""
+    x = np.asarray(x).ravel()
+    return {"mean": x.mean()} | {k: np.quantile(x, p) for k, p in LOSS_Q.items()}
+
+
+def episode_bootstrap(errors: dict, n_boot: int, rng, levels: dict, chunk: int = 100):
+    """Bootstrap draws of quantiles, resampling whole episodes jointly for all methods.
 
     errors[name]: (episodes, ...) arrays. Errors within an episode, and across the six
     straddles that share its path, are dependent, so an episode is the resampling unit.
+    Every value is sorted once. A draw only changes how many times each episode counts.
+    Returns {name: {statistic: (n_boot,)}}, with the sign convention of error_stats.
     """
     n = len(next(iter(errors.values())))
-    draws = {k: [] for k in errors}
-    for _ in range(n_boot):
-        i = rng.integers(0, n, n)
-        for k, x in errors.items():
-            draws[k].append(stat(x[i]))
-    return {k: {s: np.array([d[s] for d in v]) for s in v[0]} for k, v in draws.items()}
+    counts = rng.multinomial(n, np.full(n, 1 / n), n_boot).astype(np.int32)
+    out = {}
+    for name, x in errors.items():
+        flat = np.asarray(x).reshape(n, -1)
+        order = np.argsort(flat, axis=None)
+        values, owner = flat.ravel()[order], np.repeat(np.arange(n), flat.shape[1])[order]
+        draws = {k: [] for k in levels}
+        for b in range(0, n_boot, chunk):
+            rank = counts[b : b + chunk][:, owner].cumsum(1)
+            for k, p in levels.items():
+                draws[k].append(values[(rank < p * flat.size).sum(1)])
+        out[name] = {k: np.concatenate(d) * (-1 if k.startswith("var") else 1) for k, d in draws.items()}
+    return out
 
 
 def w1(a, b) -> np.ndarray:
@@ -41,8 +58,3 @@ def crps(samples, y) -> np.ndarray:
     n = s.shape[-1]
     spread = (s * (2 * np.arange(1, n + 1) - n - 1)).sum(-1) / (n * (n - 1))
     return np.abs(samples - y[..., None]).mean(-1) - spread
-
-
-def pit(samples, y) -> np.ndarray:
-    """Rank of y in the ensemble, in [0, 1]. Uniform if the forecast law is right."""
-    return (samples < y[..., None]).mean(-1)

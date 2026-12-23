@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import time
 from dataclasses import asdict
-from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -20,25 +20,42 @@ import torch
 import yaml
 
 from .arbitrage import penalties
-from .baselines import PcaVar
+from .baselines import Historical, PcaVar
 from .bates import BatesParams, simulate_step
 from .data import (
     HISTORY,
     STATE_DIM,
     Market,
     Scaler,
+    Target,
     from_state,
     make_market,
     to_state,
     true_scenarios,
     windows,
 )
-from .diffusion import Diffusion, atomic_save, device, train
+from .diffusion import Diffusion, atomic_save, check_same, device, train
 from .finetune import finetune, merge_lora
 from .hedging import N_DAYS, Backtest
-from .metrics import crps, episode_bootstrap, error_stats, w1
+from .metrics import ERROR_Q, LOSS_Q, crps, episode_bootstrap, error_stats, loss_stats, w1
 from .model import Denoiser
 from .surface import M_GRID, N_GRID, N_M, TAU_GRID, SurfaceMap
+
+VIOLATION = 1e-4  # smaller penalties are rounding or grid effects, not usable violations
+
+
+def _at(tau: float, m: float) -> int:
+    return int(np.argmin(np.abs(TAU_GRID - tau))) * N_M + int(np.argmin(np.abs(M_GRID - m)))
+
+
+# Scalar features of (return, log-IV surface) on which laws are compared.
+FEATURES = {
+    "return": lambda r, x: r,
+    "atm_1m": lambda r, x: x[..., _at(1 / 12, 1.0)],
+    "atm_1y": lambda r, x: x[..., _at(1.0, 1.0)],
+    "skew_1m": lambda r, x: x[..., _at(1 / 12, 0.9)] - x[..., _at(1 / 12, 1.1)],
+    "wing_1m": lambda r, x: x[..., _at(1 / 12, M_GRID[0])],
+}
 
 
 class Run:
@@ -62,7 +79,7 @@ class Run:
             np.savez(self.dir / f"{name}.npz", **asdict(mk))
         pen = penalties(self.market("train").noisy)
         info = {"bates": asdict(self.p), "feller": self.p.feller, "noise": self.noise,
-                "violation_frequency": {k: float((x > 0).mean()) for k, x in pen.items()}}
+                "violation_frequency": {k: float((x > VIOLATION).mean()) for k, x in pen.items()}}
         (self.out / "data.json").write_text(json.dumps(info, indent=1))
         print(json.dumps(info))
 
@@ -73,11 +90,20 @@ class Run:
     def tests(self):
         return [self.market(f"test{i}") for i in range(self.cfg["data"]["test_paths"])]
 
-    def scaled(self):
-        """Windows in standardised units. The scaler only sees the training path."""
+    def scaled(self, variant: str = "base"):
+        """Scalers and windows (history, target, today's raw state). Scalers only see the training path."""
         states = {k: to_state((m := self.market(k)).ret, m.noisy) for k in ("train", "val")}
         sc = Scaler.fit(states["train"])
-        return sc, {k: windows(sc.transform(x)) for k, x in states.items()}
+        tm = Target.fit(states["train"], self.cfg["variants"][variant].get("moves", False))
+        w = {}
+        for k, x in states.items():
+            today = x[HISTORY - 1 : -1]
+            w[k] = (windows(sc.transform(x))[0], tm.encode(x[HISTORY:], today), today)
+        return sc, tm, w
+
+    def settings(self, variant: str, part: str) -> dict:
+        """Everything that defines a saved model, compared before any file is reused."""
+        return {"model": self.cfg["model"], "variant": self.cfg["variants"][variant], "data": self.cfg["data"]} | self.cfg[part]
 
     # ---- models -----------------------------------------------------------------------
     def build(self, variant: str) -> Diffusion:
@@ -98,10 +124,10 @@ class Run:
     def train(self, tag: str, max_seconds: float):
         variant, seed = tag.split("_")
         torch.manual_seed(int(seed))
-        _, w = self.scaled()
-        cfg = self.cfg["train"] | {"seed": int(seed)}
+        _, _, w = self.scaled(variant)
+        cfg = self.settings(variant, "train") | {"seed": int(seed)}
         diff = self.build(variant).to(device())
-        done = train(diff, *w["train"], w["val"], cfg, self.path(tag), max_seconds=max_seconds)
+        done = train(diff, *w["train"][:2], w["val"][:2], cfg, self.path(tag), max_seconds=max_seconds)
         hist = torch.load(self.path(tag), map_location="cpu", weights_only=False)["state"]["history"]
         pd.DataFrame(hist, columns=["step", "train", "val"]).to_csv(self.out / f"loss_{tag}.csv", index=False)
         print("complete" if done else "partial")
@@ -110,18 +136,49 @@ class Run:
     def finetune(self, tag: str, max_seconds: float):
         """tag = base_0_ft-physical, base_0_ft-standardised, ..."""
         base, space = tag.split("_ft-")
-        sc, w = self.scaled()
-        cfg = self.cfg["finetune"] | {"seed": int(base.split("_")[1]), "reward_space": space}
+        variant, seed = base.split("_")
+        _, tm, w = self.scaled(variant)
+        cfg = self.settings(variant, "finetune") | {"train": self.cfg["train"], "seed": int(seed), "reward_space": space}
         if self.path(tag).exists():
+            check_same(torch.load(self.path(tag), map_location="cpu", weights_only=False)["cfg"], cfg, self.path(tag))
             return True
-        model, hist, done = finetune(self.load(base), w["train"][0], sc.mean, sc.std, cfg,
+        past, _, today = w["train"]
+        model, hist, done = finetune(self.load(base), past, tm.anchor(today), tm.scaler.mean, tm.scaler.std, cfg,
                                      self.dir / f"{tag}.partial.pt", max_seconds=max_seconds)
         pd.DataFrame(hist, columns=["step", "penalty", "kl"]).to_csv(self.out / f"ft_{tag}.csv", index=False)
         if done:
             merge_lora(model.net)
-            atomic_save({"best_model": model.state_dict()}, self.path(tag))
+            atomic_save({"best_model": model.state_dict(), "cfg": cfg}, self.path(tag))
         print("complete" if done else "partial")
         return done
+
+    @torch.no_grad()
+    def draw(self, diff, variant: str, ret, log_iv, days, n: int, steps: int | None = None):
+        """n scenarios for the day after each of days, given observed returns and surfaces."""
+        sc, tm, _ = self.scaled(variant)
+        x, r, s = to_state(ret, log_iv), [], []
+        z = sc.transform(x)
+        for d in np.array_split(days, max(1, math.ceil(len(days) / self.cfg["sample"]["batch"]))):
+            past = np.stack([z[t - HISTORY + 1 : t + 1] for t in d])
+            out = diff.sample(torch.as_tensor(past).to(device()), n, steps).cpu().numpy()
+            a, c = from_state(tm.decode(out, x[d][:, None]))
+            r.append(a.astype(np.float32)), s.append(c.astype(np.float32))
+        return np.concatenate(r), np.concatenate(s)
+
+    def skill(self, diff, variant: str, every: int = 3, n: int = 100) -> dict:
+        """Validation score used to choose settings: CRPS against the realised next day.
+
+        The score is divided by that of the Gaussian scenarios (below 1 is better). It does
+        not use the true law, so the same choice could be made on real data.
+        """
+        mk = self.market("val")
+        d = np.arange(HISTORY - 1, len(mk.ret) - 1, every)
+        torch.manual_seed(776)
+        got = self.draw(diff, variant, mk.ret, mk.noisy, d, n)
+        tr, rng = self.market("train"), np.random.default_rng(776)
+        ref = PcaVar(tr.ret, tr.noisy).sample(mk.ret[d], mk.noisy[d], n, rng)
+        return {f: float(crps(g(*got), y := g(mk.ret[d + 1], mk.noisy[d + 1])).mean() / crps(g(*ref), y).mean())
+                for f, g in FEATURES.items() if f in ("return", "atm_1m", "skew_1m")}
 
     # ---- scenarios --------------------------------------------------------------------
     @torch.no_grad()
@@ -130,8 +187,8 @@ class Run:
 
         One file per test path. Existing files are kept, so the stage can be resumed.
         """
-        s, diff, (sc, _) = self.cfg["sample"], self.load(tag), self.scaled()
-        dev, steps, t0 = device(), steps or s.get("steps"), time.time()
+        s, diff = self.cfg["sample"], self.load(tag)
+        steps, t0 = steps or s.get("steps"), time.time()
         name = tag if steps == s.get("steps") else f"{tag}@{steps}"
         for i, mk in enumerate(self.tests()):
             file = self.dir / f"scen_{name}_{i}.npz"
@@ -141,14 +198,10 @@ class Run:
                 print("partial")
                 return False
             torch.manual_seed(777 + i)
-            past, _ = windows(sc.transform(to_state(mk.ret, mk.noisy)))
-            r, x = [], []
-            for b in range(0, len(past), s["batch"]):
-                z = diff.sample(torch.as_tensor(past[b : b + s["batch"]]).to(dev), 2 * s["n"], steps)
-                a, c = from_state(sc.inverse(z.cpu().numpy()))
-                r.append(a.astype(np.float32)), x.append(c.astype(np.float32))
+            days = np.arange(HISTORY - 1, len(mk.ret) - 1)
+            r, x = self.draw(diff, tag.split("_")[0], mk.ret, mk.noisy, days, 2 * s["n"], steps)
             tmp = file.with_suffix(".tmp.npz")
-            np.savez(tmp, ret=np.concatenate(r), log_iv=np.concatenate(x))
+            np.savez(tmp, ret=r, log_iv=x)
             tmp.replace(file)
             print("sampled", name, i, f"{time.time() - t0:.0f}s", flush=True)
         return True
@@ -156,36 +209,42 @@ class Run:
     @torch.no_grad()
     def rollout(self, tag: str, days: int = 20, paths: int = 64):
         """Recursive multi-day trajectories from the first test path, and true ones."""
-        diff, (sc, _) = self.load(tag), self.scaled()
+        diff, (sc, tm, _) = self.load(tag), self.scaled(tag.split("_")[0])
         mk, dev = self.tests()[0], device()
         starts = np.linspace(HISTORY, len(mk.ret) - days - 1, 8).astype(int)
-        z = sc.transform(to_state(mk.ret, mk.noisy))
-        h = np.repeat(np.stack([z[t - HISTORY + 1 : t + 1] for t in starts]), paths, 0)
-        h = torch.as_tensor(h).to(dev)
+        raw = to_state(mk.ret, mk.noisy)
+        h = np.repeat(np.stack([raw[t - HISTORY + 1 : t + 1] for t in starts]), paths, 0)
         torch.manual_seed(778)
         for _ in range(days):
-            h = torch.cat([h, diff.sample(h[:, -HISTORY:], 1)], 1)
-        r, x = from_state(sc.inverse(h[:, HISTORY:].cpu().numpy()))
+            past = torch.as_tensor(sc.transform(h[:, -HISTORY:])).to(dev)
+            new = tm.decode(diff.sample(past, 1).cpu().numpy(), h[:, -1:])
+            h = np.concatenate([h, to_state(*from_state(new))], 1)
+        r, x = from_state(h[:, HISTORY:])
         rng = np.random.default_rng(779)
         v, tr, tx = np.repeat(mk.v[starts], paths), [], []
         for _ in range(days):
             a, v = simulate_step(v, rng, self.p)
-            tr.append(a), tx.append(self.smap(v))
+            x_new = self.smap(v)  # observed surfaces carry the same quote noise as the training data
+            tr.append(a), tx.append(x_new + self.noise * rng.standard_normal(x_new.shape))
         np.savez(self.out / f"rollout_{tag}.npz", starts=starts, ret=r, log_iv=x.astype(np.float32),
                  true_ret=np.stack(tr, 1), true_log_iv=np.stack(tx, 1).astype(np.float32),
                  past_log_iv=mk.noisy[starts].astype(np.float32))
 
     def scenarios(self, tag: str, i: int, mk: Market):
-        """Scenario source for test path i: function of day indices -> (ret, second)."""
+        """Scenario source for test path i: function of day indices -> (ret, second).
+
+        A reference may carry a number, as in oracle_1: same method, new scenario draws.
+        """
+        kind = tag.split("_")[0]
         n = 2 * self.cfg["sample"]["n"]
         rng = np.random.default_rng([4000, i, sum(map(ord, tag))])
-        if tag == "oracle-exact":
+        if kind == "oracle-exact":
             return lambda d: true_scenarios(mk.v[d], n, rng, 0.0, self.p, self.smap)[::2]
-        if tag == "oracle":
+        if kind == "oracle":
             return lambda d: true_scenarios(mk.v[d], n, rng, self.noise, self.p, self.smap)[:2]
-        if tag == "pca-var":
+        if kind in ("pca-var", "historical"):
             tr = self.market("train")
-            pv = PcaVar(tr.ret, tr.noisy)
+            pv = (PcaVar if kind == "pca-var" else Historical)(tr.ret, tr.noisy)
             return lambda d: pv.sample(mk.ret[d], mk.noisy[d], n, rng)
         with np.load(self.dir / f"scen_{tag}_{i}.npz") as z:
             ret, x = z["ret"], z["log_iv"]
@@ -195,30 +254,23 @@ class Run:
     # ---- evaluation -------------------------------------------------------------------
     def law(self, tags):
         """Distance between generated and true next-day laws, and static arbitrage."""
-        atm, m90, m110 = (int(np.argmin(np.abs(M_GRID - m))) for m in (1.0, 0.9, 1.1))
-        t1m, t1y = int(np.argmin(np.abs(TAU_GRID - 1 / 12))), len(TAU_GRID) - 1
-        feats = {
-            "return": lambda r, x: r,
-            "atm_1m": lambda r, x: x[..., t1m * N_M + atm],
-            "atm_1y": lambda r, x: x[..., t1y * N_M + atm],
-            "skew_1m": lambda r, x: x[..., t1m * N_M + m90] - x[..., t1m * N_M + m110],
-            "wing_1m": lambda r, x: x[..., t1m * N_M],
-        }
         rows, arb, every = [], [], self.cfg["eval"]["law_every"]
         for i, mk in enumerate(self.tests()):
             d = np.arange(HISTORY, len(mk.ret) - 1, every)
             rng = np.random.default_rng([5000, i])
             n = 2 * self.cfg["sample"]["n"]
             rt, xt, _ = true_scenarios(mk.v[d], n, rng, self.noise, self.p, self.smap)
+            rc, xc, _ = true_scenarios(mk.v[d], n, rng, 0.0, self.p, self.smap)
+            corr = lambda u, v: np.array([np.corrcoef(p, q)[0, 1] for p, q in zip(u, v)])
             for tag in ["true-redraw", *tags]:
                 r, x = self.scenarios("oracle" if tag == "true-redraw" else tag, i, mk)(d)
-                for f, g in feats.items():
-                    a, b, y = g(r, x), g(rt, xt), g(mk.ret[d + 1], mk.noisy[d + 1])
+                for f, g in FEATURES.items():
+                    a, b, c, y = g(r, x), g(rt, xt), g(rc, xc), g(mk.ret[d + 1], mk.noisy[d + 1])
                     sd = b.std(1)
                     rows.append({"model": tag, "path": i, "feature": f, "w1": (w1(a, b) / sd).mean(),
-                                     "bias": ((a.mean(1) - b.mean(1)) / sd).mean(), "sd_ratio": (a.std(1) / sd).mean(),
-                                     "crps": crps(a, y).mean() / b.std(), "corr_ret": np.mean(
-                                         [np.corrcoef(a[k], r[k])[0, 1] for k in range(len(a))])})
+                                 "w1_clean": (w1(a, c) / sd).mean(), "abs_bias": (np.abs(a.mean(1) - b.mean(1)) / sd).mean(),
+                                 "sd_ratio": (a.std(1) / sd).mean(), "crps": crps(a, y).mean() / b.std(),
+                                 "corr_ret": corr(a, r).mean(), "corr_ret_gap": np.abs(corr(a, r) - corr(b, rt)).mean()})
                 pen = penalties(x[:, :10].reshape(-1, N_GRID))
                 arb.append(pd.DataFrame(pen).assign(model=tag, path=i))
         tr = penalties(self.market("train").noisy)
@@ -228,14 +280,15 @@ class Run:
         arb.to_csv(self.out / "arbitrage_samples.csv.gz", index=False, float_format="%.4g")
         cols = ["l1", "l2", "l3", "l3_zero"]
         g = arb.groupby("model", sort=False)[cols]
-        s = pd.concat({"frequency": g.agg(lambda x: (x > 0).mean()), "mean": g.mean()}, axis=1)
+        s = pd.concat({"frequency": g.agg(lambda x: (x > VIOLATION).mean()), "mean": g.mean()}, axis=1)
         s.columns = ["_".join(c) for c in s.columns]
         s.to_csv(self.out / "arbitrage.csv")
         print(s.round(5).to_string())
 
     def hedge(self, tag: str):
-        """Backtest one method on every test path. tag may end with +rw (reweighted)."""
-        base, eta = tag.removesuffix("+rw"), self.cfg["eval"]["eta"] if tag.endswith("+rw") else None
+        """Backtest one method on every test path. Options: +rw reweights, +a0 forces A = 0."""
+        base, *flags = tag.split("+")
+        eta = self.cfg["eval"]["eta"] if "rw" in flags else None
         res = []
         for i, mk in enumerate(self.tests()):
             starts = np.arange(HISTORY, len(mk.ret) - N_DAYS, N_DAYS)
@@ -245,41 +298,37 @@ class Run:
             elif base in ("delta", "delta-vega"):
                 r = bt.run_greeks(base == "delta-vega")
             else:
-                r = bt.run_generator(self.scenarios(base, i, mk), base == "oracle-exact", self.cfg["sample"]["n"], eta)
+                r = bt.run_generator(self.scenarios(base, i, mk), base == "oracle-exact", self.cfg["sample"]["n"],
+                                     eta, "a0" not in flags)
             res.append({k: v.reshape(len(starts), len(bt.m0s), -1) for k, v in r.items()})
-        np.savez(self.dir / f"hedge_{tag}.npz", **{k: np.concatenate([r[k] for r in res]) for k in res[0]})
-        s = error_stats(np.concatenate([r["cumulative"] for r in res]))
+        out = {k: np.concatenate([r[k] for r in res]) for k in res[0]}
+        np.savez(self.dir / f"hedge_{tag}.npz", **out)
+        s = error_stats(out["cumulative"]) | {f"worst_{k}": v for k, v in loss_stats(out["worst"]).items()}
         print(tag, {k: round(float(x), 2) for k, x in s.items()})
 
     def table(self):
-        """Tracking-error table with episode-bootstrap intervals, pooled and per moneyness."""
+        """Every statistic with episode-bootstrap intervals, pooled and per moneyness."""
         files = sorted(self.dir.glob("hedge_*.npz"))
         data = {f.stem.removeprefix("hedge_"): dict(np.load(f)) for f in files}
-        rows, diffs, m0s = [], [], ["all", 0.75, 0.8, 0.9, 1.1, 1.2, 1.25]
-        for kind in ("daily", "cumulative"):
+        rows, m0s = [], ["all", 0.75, 0.8, 0.9, 1.1, 1.2, 1.25]
+        for kind, stat, levels in (("worst", loss_stats, LOSS_Q), ("cumulative", error_stats, ERROR_Q), ("daily", error_stats, ERROR_Q)):
             for j, m0 in enumerate(m0s):
                 err = {k: (v[kind] if j == 0 else v[kind][:, j - 1 : j]) for k, v in data.items()}
-                boot = episode_bootstrap(err, self.cfg["eval"]["n_boot"], np.random.default_rng(6000))
-                if j == 0:  # paired differences: the same episodes are redrawn for all methods
-                    for a, b in combinations(err, 2):
-                        for s in ("var5", "var1"):
-                            lo, hi = np.percentile(boot[a][s] - boot[b][s], [2.5, 97.5])
-                            gap = error_stats(err[a])[s] - error_stats(err[b])[s]
-                            diffs.append({"kind": kind, "a": a, "b": b, "stat": s, "a_minus_b": gap, "lo": lo, "hi": hi})
+                one = lambda a, j=j: float((a if j == 0 else a[:, j - 1]).mean())
+                boot = episode_bootstrap(err, self.cfg["eval"]["n_boot"], np.random.default_rng(6000), levels)
                 for k, x in err.items():
-                    st, row = error_stats(x), {"kind": kind, "m0": m0, "method": k}
-                    for s, val in st.items():
-                        lo, hi = np.percentile(boot[k][s], [2.5, 97.5])
-                        row |= {s: val, f"{s}_lo": lo, f"{s}_hi": hi}
-                    row["n_inst"], row["fees"] = data[k]["n_inst"].mean(), data[k]["fees"].mean()
+                    row = {"kind": kind, "m0": m0, "method": k} | stat(x)
+                    for s, d in boot[k].items():
+                        row[f"{s}_lo"], row[f"{s}_hi"] = np.percentile(d, [2.5, 97.5])
+                    row["n_inst"], row["fees"] = one(data[k]["n_inst"]), one(data[k]["fees"])
                     if "defect" in data[k]:
-                        row["defect"], row["ess"] = data[k]["defect"].mean(), data[k]["ess"].mean()
+                        row["drift"], row["ess"] = one(data[k]["defect"]), one(data[k]["ess"])
                     rows.append(row)
         t = pd.DataFrame(rows)
-        t.to_csv(self.out / "hedging.csv", index=False)
-        pd.DataFrame(diffs).to_csv(self.out / "hedging_differences.csv", index=False)
-        show = ["kind", "method", "mean", "median", "std", "var5", "var2.5", "var1", "upper1", "n_inst", "fees"]
-        print(t[t.m0 == "all"][show].round(2).to_string(index=False))
+        t.to_csv(self.out / "hedging.csv", index=False, float_format="%.5g")
+        a = t[t.m0 == "all"].set_index("method")
+        show = a[a.kind == "worst"][["mean", "q95", "q95_lo", "q95_hi", "q99", "fees", "drift", "ess"]]
+        print(show.join(a[a.kind == "cumulative"][["std", "var5", "var1", "upper1"]]).round(2).to_string())
 
 
 def main():

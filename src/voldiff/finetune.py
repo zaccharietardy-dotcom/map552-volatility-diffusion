@@ -12,7 +12,7 @@ from torch import nn
 from torch.utils.checkpoint import checkpoint
 
 from .arbitrage import penalty_torch
-from .diffusion import atomic_save
+from .diffusion import atomic_save, check_same
 from .surface import N_GRID
 
 
@@ -40,12 +40,14 @@ def add_lora(module: nn.Module, rank: int = 8) -> None:
             add_lora(child, rank)
 
 
-def finetune(diff, past, mean, std, cfg: dict, path, log=print, max_seconds: float = math.inf):
+def finetune(diff, past, last, mean, std, cfg: dict, path, log=print, max_seconds: float = math.inf):
     """Fine-tune a copy of diff. Returns (model, history, done) and resumes from path.
 
     Each step samples tomorrow's surface through the full reverse chain, differentiates the
     penalty L through it, and adds the exact path KL to the frozen model,
         sum_k |mu_k - mu_k^ref|^2 / (2 post_std_k^2),   averaged over coordinates.
+    The generated log-volatilities are last + mean + std * z, where last (one row per history) is
+    today's surface for a model of moves and zero for a model of levels.
     reward_space = "physical" evaluates L on real volatilities. "standardised" evaluates it
     on z-scores read as log-volatilities, which is what the released code appears to do.
     """
@@ -55,21 +57,25 @@ def finetune(diff, past, mean, std, cfg: dict, path, log=print, max_seconds: flo
         q.requires_grad_(False)
     for q in model.parameters():
         q.requires_grad_(False)
+    torch.manual_seed(cfg["seed"])
     add_lora(model.net, cfg.get("rank", 8))
     model.to(dev)
     opt = torch.optim.AdamW([q for q in model.parameters() if q.requires_grad], lr=cfg["lr"])
     past = torch.as_tensor(past).to(dev)
+    last = torch.as_tensor(last[:, :N_GRID], dtype=torch.float32, device=dev)
     mean = torch.as_tensor(mean[:N_GRID], dtype=torch.float32, device=dev)
     std = torch.as_tensor(std[:N_GRID], dtype=torch.float32, device=dev)
     physical = cfg.get("reward_space", "physical") == "physical"
     history, t0 = [], time.time()
     if path.exists():
         ck = torch.load(path, map_location=dev, weights_only=False)
+        check_same(ck["cfg"], cfg, path)
         model.load_state_dict(ck["model"]), opt.load_state_dict(ck["opt"])
         history = ck["history"]
-    torch.manual_seed(cfg["seed"] + len(history))
     for step in range(len(history), cfg["steps"]):
-        c = past[torch.randint(0, len(past), (cfg["batch"],), device=dev)]
+        torch.manual_seed(1_000_003 * (cfg["seed"] + 1) + step)
+        i = torch.randint(0, len(past), (cfg["batch"],), device=dev)
+        c, base = past[i], last[i][:, None]
         cache = model.net.encode(c)
         with torch.no_grad():
             cache_ref = ref.net.encode(c)
@@ -85,21 +91,22 @@ def finetune(diff, past, mean, std, cfg: dict, path, log=print, max_seconds: flo
                 x0_ref = ref.predict_x0(x, k, cache_ref)
             kl = kl + 0.5 * (model.c0[j] / model.post_std[j]) ** 2 * ((x0 - x0_ref) ** 2).mean()
             x = model.c0[j] * x0 + model.ck[j] * x + model.post_std[j] * torch.randn_like(x)
-        z = x[..., :N_GRID].reshape(-1, N_GRID)
-        pen = penalty_torch(z * std + mean if physical else z).mean()
+        z = x[..., :N_GRID]
+        surface = z * std + mean + base
+        pen = penalty_torch(surface if physical else z).mean()
         loss = pen + cfg["kl_weight"] * kl
         opt.zero_grad(set_to_none=True)
         loss.backward()
         nn.utils.clip_grad_norm_([q for q in model.parameters() if q.requires_grad], 1.0)
         opt.step()
         with torch.no_grad():
-            real = penalty_torch(z * std + mean).mean()
-        history.append((step, float(real), float(kl)))
+            real = penalty_torch(surface).mean()
+        history.append((step, float(real.detach()), float(kl.detach())))
         if step % max(1, cfg["steps"] // 10) == 0:
-            log(f"ft step {step:4d}  penalty {float(real):.5f}  kl {float(kl):.5f}  {time.time() - t0:.0f}s")
+            log(f"ft step {step:4d}  penalty {float(real.detach()):.5f}  kl {float(kl.detach()):.5f}  {time.time() - t0:.0f}s")
         stop = time.time() - t0 > max_seconds or step == cfg["steps"] - 1
         if stop or step % 20 == 19:
-            atomic_save({"model": model.state_dict(), "opt": opt.state_dict(), "history": history}, path)
+            atomic_save({"model": model.state_dict(), "opt": opt.state_dict(), "history": history, "cfg": cfg}, path)
         if stop:
             break
     return model, history, len(history) >= cfg["steps"]

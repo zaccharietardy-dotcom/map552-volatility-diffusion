@@ -6,6 +6,8 @@ for an index worth 3,000 at the start of each episode.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 from .bates import DT, BatesParams, price
@@ -26,25 +28,54 @@ def half_spread(p):
     return 0.05 + 0.005 * p
 
 
-def lasso(x, y, w, prev, thresh, n_iter: int = 4000, tol: float = 1e-9):
+def _optimal(theta, sign, g, q, half, live, tol):
+    """Optimality conditions of the LASSO for a candidate with the given signs."""
+    r = q - np.einsum("bde,be->bd", g, theta)
+    bad = np.where(sign != 0, np.abs(r - half * sign), np.maximum(np.abs(r) - half, 0))
+    return (((bad <= tol) & (theta * sign >= 0)) | ~live).all(1)
+
+
+def lasso(x, y, w, prev, thresh, n_iter: int = 40000, tol: float = 1e-7, intercept: bool = True):
     """min_{A, phi} sum_k w_k (y_k - A - phi.x_k)^2 + sum_i thresh_i |phi_i - prev_i|.
+
+    With a free A only centred moves matter: a drift of the scenarios cannot change phi.
+    intercept=False sets A = 0, and the criterion becomes variance plus squared mean.
 
     Batched coordinate descent. x: (B, N, d), y, w: (B, N), prev, thresh: (B, d).
     """
     mx, my = np.einsum("bn,bnd->bd", w, x), (w * y).sum(1)
+    if not intercept:
+        mx, my = np.zeros_like(mx), np.zeros_like(my)
     xc, yc = x - mx[:, None], y - my[:, None]
     g = np.einsum("bn,bnd,bne->bde", w, xc, xc)
     q = np.einsum("bn,bnd,bn->bd", w, xc, yc) - np.einsum("bde,be->bd", g, prev)
     diag = np.einsum("bdd->bd", g)
     live = diag > 1e-12
-    theta, inv = np.zeros_like(prev), np.where(live, 1 / np.where(live, diag, 1), 0)
-    for it in range(n_iter):
-        old = theta.copy()
-        for i in range(theta.shape[1]):
-            rho = q[:, i] - np.einsum("bd,bd->b", g[:, i], theta) + diag[:, i] * theta[:, i]
-            theta[:, i] = np.sign(rho) * np.maximum(np.abs(rho) - 0.5 * thresh[:, i], 0) * inv[:, i]
-        if np.abs(theta - old).max() < tol:
+    inv, half = np.where(live, 1 / np.where(live, diag, 1), 0), 0.5 * thresh
+    tol_i = tol * np.sqrt(diag * np.maximum((w * yc**2).sum(1), 1e-12)[:, None]) + 1e-14
+    theta, todo = np.zeros_like(prev), np.arange(len(prev))
+    # Coordinate descent finds the signs. It is slow when hedges are nearly redundant, so every 25 sweeps the
+    # linear system of the active set is solved exactly. An answer is accepted only if it satisfies the
+    # optimality conditions, whichever way it was obtained.
+    for _ in range(n_iter // 25):
+        gg, qq, dd, th, iv, t = g[todo], q[todo], diag[todo], half[todo], inv[todo], theta[todo]
+        for _ in range(25):
+            for i in range(t.shape[1]):
+                rho = qq[:, i] - np.einsum("bd,bd->b", gg[:, i], t) + dd[:, i] * t[:, i]
+                t[:, i] = np.sign(rho) * np.maximum(np.abs(rho) - th[:, i], 0) * iv[:, i]
+        sgn, eye = np.sign(t), np.eye(t.shape[1])
+        on = sgn != 0
+        a = np.where(on[:, :, None] & on[:, None], gg, 0) + (~on)[:, :, None] * eye
+        a += 1e-14 * np.maximum(dd.max(1), 1)[:, None, None] * eye
+        exact = np.linalg.solve(a, np.where(on, qq - th * sgn, 0)[..., None])[..., 0]
+        good = _optimal(exact, sgn, gg, qq, th, live[todo], tol_i[todo])
+        t = np.where(good[:, None], exact, t)
+        good |= _optimal(t, sgn, gg, qq, th, live[todo], tol_i[todo])
+        theta[todo], todo = t, todo[~good]
+        if not len(todo):
             break
+    else:
+        warnings.warn(f"LASSO: {len(todo)} of {len(prev)} problems stopped before optimality", stacklevel=2)
     phi = prev + theta
     return phi, my - (phi * mx).sum(1)
 
@@ -109,12 +140,12 @@ class Backtest:
         h = np.where(same.reshape(len(same), *([1] * (h.ndim - 2)), 8), 0.0, h)
         return tgt, h, same
 
-    def run_generator(self, scenarios, exact: bool = False, n: int = 100, eta: float | None = None):
+    def run_generator(self, scenarios, exact: bool = False, n: int = 100, eta: float | None = None, intercept: bool = True):
         """Hedge with scenarios(day_index) -> (ret, second), 2n draws per date.
 
         The first n draws fit the hedge. The other n choose alpha by AIC on the first day,
         after which alpha is kept for the whole episode (as in the paper's code).
-        eta switches on the dynamic no-arbitrage reweighting.
+        eta switches on the reweighting of scenarios towards zero one-day drift.
         """
         b = len(self.starts) * len(self.m0s)
         phi, alpha = np.zeros((b, 8)), None
@@ -128,15 +159,18 @@ class Backtest:
             err = np.c_[np.repeat(self._quote_error(j), len(self.m0s), 0), np.zeros(b)]
             fit_w = self._weights(h[:, :n], eta, err)
             if j == 0:
-                alpha = self._aic(h, y, fit_w, self._weights(h[:, n:], eta, err), cost, v0, n)
-            phi, a = lasso(h[:, :n], y[:, :n], fit_w, phi, (alpha * v0)[:, None] * cost)
+                alpha = self._aic(h, y, fit_w, self._weights(h[:, n:], eta, err), cost, v0, n, intercept)
+            phi, a = lasso(h[:, :n], y[:, :n], fit_w, phi, (alpha * v0)[:, None] * cost, intercept=intercept)
             phi = np.where(same, 0.0, phi)
             hist["phi"].append(phi)
             hist["a"].append(a)
             sd = np.maximum(h[:, :n].std(1), MIN_MOVE)
             m = np.einsum("bn,bnd->bd", fit_w, h[:, :n]) / sd
-            # Mean absolute drift, in daily standard deviations. It is zero for the true law.
-            hist["defect"].append(np.abs(m).mean(1))
+            # Mean absolute drift in daily standard deviations, over the index and the options worth more
+            # than one point. The true drift is zero, but its estimate on n scenarios is not: always
+            # compare with the value obtained for the true law.
+            live = np.c_[(hp[:, :7] > 1) & ~same[:, :7], np.ones(b, bool)]
+            hist["defect"].append((np.abs(m) * live).sum(1) / live.sum(1))
             hist["ess"].append(1 / (fit_w**2).sum(1) / n)
         out = {k: np.stack(x, 1) for k, x in hist.items()}
         return self.evaluate(out["phi"], out["a"]) | {"defect": out["defect"], "ess": out["ess"], "alpha": alpha}
@@ -155,12 +189,12 @@ class Backtest:
         return entropic_weights(h, eta, err, MIN_MOVE)[0]
 
     @staticmethod
-    def _aic(h, y, w, w_val, cost, v0, n):
+    def _aic(h, y, w, w_val, cost, v0, n, intercept=True):
         best, choice = np.full(len(y), np.inf), np.full(len(y), ALPHAS[0])
         for al in ALPHAS:
-            phi, a = lasso(h[:, :n], y[:, :n], w, np.zeros((len(y), 8)), (al * v0)[:, None] * cost, 600)
+            phi, a = lasso(h[:, :n], y[:, :n], w, np.zeros((len(y), 8)), (al * v0)[:, None] * cost, intercept=intercept)
             res = y[:, n:] - a[:, None] - np.einsum("bnd,bd->bn", h[:, n:], phi)
-            aic = n * np.log((w_val * res**2).sum(1)) + 2 * (1 + (np.abs(phi) > 1e-8).sum(1))
+            aic = n * np.log((w_val * res**2).sum(1)) + 2 * (intercept + (np.abs(phi) > 1e-8).sum(1))
             choice, best = np.where(aic < best, al, choice), np.minimum(aic, best)
         return choice
 
@@ -197,7 +231,10 @@ class Backtest:
 
         daily: dV - A - phi.dH, the error written in the paper.
         cumulative: V_t - Pi_t with a self-financing portfolio net of costs, the error
-        computed by the paper's code.
+        computed by the paper's code. Costs enter with a plus sign, so in the lower tail,
+        which the paper's VaR reads, higher costs look like a gain.
+        worst: |V_t - Pi_t before costs| + costs, the loss of the less lucky of the two
+        sides (short or long the straddle), each paying the costs.
         """
         v, h, _ = self.split(self.market, self.x * S0)
         dv, dh = np.diff(v, axis=1), np.diff(h, axis=1)
@@ -208,6 +245,7 @@ class Backtest:
         return {
             "daily": dv - a - gain,
             "cumulative": np.cumsum(dv - gain + fees, 1),
+            "worst": np.abs(np.cumsum(dv - gain, 1)) + np.cumsum(fees, 1),
             "fees": fees.sum(1),
             "n_inst": (np.abs(phi) > 1e-6).sum(-1),
         }

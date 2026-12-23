@@ -12,12 +12,11 @@ import re
 import numpy as np
 import pandas as pd
 
-from voldiff.metrics import episode_bootstrap, error_stats
-from voldiff.pipeline import Run
+from voldiff.metrics import LOSS_Q, episode_bootstrap, loss_stats
+from voldiff.pipeline import VIOLATION, Run
 
-MAIN = r"base_\d+"
-TUNED = r"base_\d+_ft-physical"
-FLOOR, GAUSS = "true-redraw", "pca-var"
+MAIN, TUNED = r"base_\d+", r"base_\d+_ft-physical"
+FEATURES = ["return", "atm_1m", "skew_1m"]  # the two others are more than 80% quote noise
 
 
 def pick(names, pattern):
@@ -25,48 +24,56 @@ def pick(names, pattern):
 
 
 def law_and_arbitrage(run) -> list[dict]:
-    """Q1 and Q2. Test paths have equal weight."""
-    w = pd.read_csv(run.out / "law.csv").groupby(["model", "feature"]).w1.mean().unstack()
+    """Q1 and Q2. The five test paths have equal weight."""
+    w = pd.read_csv(run.out / "law.csv").groupby(["model", "feature"]).w1.mean().unstack()[FEATURES]
     arb = pd.read_csv(run.out / "arbitrage_samples.csv.gz")
-    pen = arb.assign(total=arb.l1 + arb.l2 + arb.l3).groupby(["model", "path"]).total.mean().groupby("model").mean()
+    arb = arb.assign(total=arb.l1 + arb.l2 + arb.l3, butterfly=(arb.l3 > VIOLATION).astype(float))
+    arb = arb.groupby(["model", "path"])[["total", "butterfly"]].mean().groupby("model").mean()
     rows = []
+
+    def add(question, model, value, threshold, holds):
+        rows.append({"question": question, "model": model, "value": value, "threshold": threshold, "holds": bool(holds)})
+
     for m in pick(w.index, MAIN):
-        ratio = w.loc[m].mean() / w.loc[FLOOR].mean()
-        rows.append({"question": "Q1 recovered", "model": m, "value": ratio, "threshold": "<= 1.5", "holds": ratio <= 1.5})
-        wins = int((w.loc[m] < w.loc[GAUSS]).sum())
-        rows.append({"question": "Q1 better than Gaussian", "model": m, "value": wins, "threshold": ">= 4 of 5", "holds": wins >= 4})
+        ratio = (w.loc[m] / w.loc["true-redraw"]).max()
+        add("Q1 recovered (worst feature, ratio to the floor)", m, ratio, "<= 1.5", ratio <= 1.5)
+        ratio = (w.loc[m] / w.loc["pca-var"]).max()
+        add("Q1 better than Gaussian (worst feature, ratio)", m, ratio, "< 1", ratio < 1)
     for m in pick(w.index, TUNED):
         base = m.split("_ft-")[0]
-        fall = 1 - pen[m] / pen[base]
-        rows.append({"question": "Q2 removes arbitrage", "model": m, "value": fall, "threshold": ">= 0.5", "holds": fall >= 0.5})
-        grow = w.loc[m].mean() / w.loc[base].mean() - 1
-        rows.append({"question": "Q2 without damage", "model": m, "value": grow, "threshold": "<= 0.1", "holds": grow <= 0.1})
+        for c, name in (("total", "mean penalty"), ("butterfly", "butterfly frequency")):
+            fall = 1 - arb.loc[m, c] / arb.loc[base, c]
+            add(f"Q2 fall of the {name}", m, fall, ">= 0.5", fall >= 0.5)
+        grow = (w.loc[m] / w.loc[base]).max() - 1
+        add("Q2 growth of the distance (worst feature)", m, grow, "<= 0.1", grow <= 0.1)
     return rows
 
 
 def hedging(run) -> list[dict]:
-    """Q3 and Q4. A negative difference means a smaller tail loss for the model."""
-    data = {f.stem.removeprefix("hedge_"): dict(np.load(f)) for f in sorted(run.dir.glob("hedge_*.npz"))}
-    err = {k: v["cumulative"] for k, v in data.items()}
-    boot = episode_bootstrap(err, run.cfg["eval"]["n_boot"], np.random.default_rng(6000))
+    """Q3 and Q4 on the worst-side loss. A negative difference is in favour of the model."""
+    loss = {f.stem.removeprefix("hedge_"): np.load(f)["worst"] for f in sorted(run.dir.glob("hedge_*.npz"))}
+    ref = {r: pick(loss, rf"{r}(_\d+)?") for r in ("delta-vega", "pca-var", "historical", "oracle")}
+    models = pick(loss, MAIN)
+    used = {k for v in ref.values() for k in v} | {k for k in loss if k.split("+")[0] in models}
+    loss = {k: loss[k] for k in sorted(used)}
+    boot = episode_bootstrap(loss, run.cfg["eval"]["n_boot_main"], np.random.default_rng(6000), LOSS_Q)
     rows = []
 
-    def compare(question, a, b, level):
-        tail = 50 * (1 - level)
-        for stat, name in (("var1", "1% VaR"), ("abs1", "both tails")):
-            gap = error_stats(err[a])[stat] - error_stats(err[b])[stat]
-            lo, hi = np.percentile(boot[a][stat] - boot[b][stat], [tail, 100 - tail])
-            rows.append({"question": f"{question}, {name}", "model": a, "value": gap, "lo": lo, "hi": hi,
-                         "threshold": "interval below 0", "holds": hi < 0})
+    def compare(question, a, others, level, stat="q95", limit=0.0):
+        """others: draws of the same reference. Their statistics are averaged."""
+        gap = loss_stats(loss[a])[stat] - np.mean([loss_stats(loss[b])[stat] for b in others])
+        draws = boot[a][stat] - np.mean([boot[b][stat] for b in others], 0)
+        lo, hi = np.percentile(draws, [50 * (1 - level), 50 * (1 + level)])
+        rows.append({"question": question, "model": a, "value": gap, "lo": lo, "hi": hi,
+                     "threshold": f"interval below {limit:g}", "holds": bool(hi < limit)})
 
-    for m in pick(err, MAIN):
-        for ref in ("delta-vega", GAUSS, "oracle"):
-            compare(f"Q3 against {ref}", m, ref, 1 - 0.05 / 3)
-        if f"{m}+rw" in err:
-            before, after = data[m]["defect"].mean(), data[f"{m}+rw"]["defect"].mean()
-            fall = 1 - after / before
-            rows.append({"question": "Q4 removes drift", "model": m, "value": fall, "threshold": ">= 0.5", "holds": fall >= 0.5})
-            compare("Q4 after reweighting", f"{m}+rw", m, 0.95)
+    for m in models:
+        for r in ("delta-vega", "pca-var", "historical"):
+            compare(f"Q3 better than {r}", m, ref[r], 1 - 0.05 / 3)
+        compare("Q3 close to the true law", m, ref["oracle"], 1 - 0.05 / 3, limit=0.5)
+        for a, b, name in (("+a0", "", "cost of A = 0"), ("+rw", "", "reweighting, free A"), ("+a0+rw", "+a0", "reweighting, A = 0")):
+            if m + a in loss and m + b in loss:
+                compare(f"Q4 {name}", m + a, [m + b], 0.95)
     return rows
 
 
@@ -74,8 +81,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default="configs/full.yaml")
     run = Run(ap.parse_args().config)
-    t = pd.DataFrame(law_and_arbitrage(run) + hedging(run)).sort_values(["question", "model"], kind="stable")
-    t.to_csv(run.out / "verdict.csv", index=False)
+    t = pd.DataFrame(law_and_arbitrage(run) + hedging(run))
+    t.to_csv(run.out / "verdict.csv", index=False, float_format="%.5g")
     print(t.round(3).to_string(index=False))
     print("\nHolds for every seed:")
     print(t.groupby("question", sort=False).holds.agg(["all", "size"]).to_string())

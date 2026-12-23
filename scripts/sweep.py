@@ -1,10 +1,13 @@
-"""Choice of the training length, learning rate, dropout and network size.
+"""Choice of the generated quantity, dropout, training length and network size.
 
-Every candidate is trained with seed 0 and compared on the validation path only. The test
-paths are never used here. Usage: python scripts/sweep.py [--config ...] [--max-seconds S]
+Every candidate is trained with seed 0. The choice uses the validation path only: the CRPS of three
+features against the realised next day, divided by the CRPS of Gaussian scenarios. The noise-prediction
+loss is reported too, but it cannot compare candidates that generate different quantities.
+Usage: python scripts/sweep.py [--config ...] [--max-seconds S]
 """
 
 import argparse
+import json
 import time
 
 import pandas as pd
@@ -13,12 +16,15 @@ import torch
 from voldiff.diffusion import device, train
 from voldiff.pipeline import Run
 
+# name: (variant, changes to the model, changes to the training)
 TRIALS = {
-    "steps18000_lr3e-4": ({}, {"steps": 18000, "lr": 3e-4, "patience": 2500}),
-    "steps6000_lr3e-4": ({}, {"steps": 6000, "lr": 3e-4}),
-    "steps6000_lr1e-4": ({}, {"steps": 6000, "lr": 1e-4}),
-    "steps6000_lr3e-4_drop0.3": ({"dropout": 0.3}, {"steps": 6000, "lr": 3e-4}),
-    "small128x4_steps8000_lr5e-4": ({"dim": 128, "depth": 4}, {"steps": 8000, "lr": 5e-4}),
+    "levels, dropout 0.1": ("base", {"dropout": 0.1}, {}),
+    "levels, dropout 0.3": ("base", {"dropout": 0.3}, {}),
+    "levels, dropout 0.1, 18000 steps": ("base", {"dropout": 0.1}, {"steps": 18000, "patience": 2500}),
+    "levels, small network": ("base", {"dropout": 0.1, "dim": 128, "depth": 4}, {"steps": 8000, "lr": 5e-4}),
+    "moves, dropout 0.1": ("moves", {"dropout": 0.1}, {}),
+    "moves, dropout 0.3": ("moves", {"dropout": 0.3}, {}),
+    "moves, small network": ("moves", {"dropout": 0.1, "dim": 128, "depth": 4}, {"steps": 8000, "lr": 5e-4}),
 }
 
 
@@ -27,25 +33,33 @@ def main():
     ap.add_argument("--config", default="configs/full.yaml")
     ap.add_argument("--max-seconds", type=float, default=float("inf"))
     a = ap.parse_args()
-    run, t0, rows, done = Run(a.config), time.time(), [], True
-    _, w = run.scaled()
-    base = run.cfg["model"] | {"dropout": 0.1}  # starting point of the comparison
-    for name, (model, opt) in TRIALS.items():
+    run, t0, rows, scores = Run(a.config), time.time(), [], []
+    model0, train0 = dict(run.cfg["model"]), dict(run.cfg["train"])
+    for name, (variant, model, opt) in TRIALS.items():
         left = a.max_seconds - (time.time() - t0)
-        path = run.dir / f"sweep_{name}.pt"
+        slug = "sweep_" + name.replace(", ", "_").replace(" ", "-")
+        path, score = run.dir / f"{slug}.pt", run.dir / f"{slug}.json"
         if left <= 0:
             raise SystemExit(75)
-        run.cfg["model"] = base | model
+        run.cfg["model"], run.cfg["train"] = model0 | model, train0 | opt
+        _, _, w = run.scaled(variant)
         torch.manual_seed(0)
-        diff = run.build("base").to(device())
-        done = train(diff, *w["train"], w["val"], run.cfg["train"] | opt | {"seed": 0}, path, max_seconds=left)
-        if not done:
+        diff = run.build(variant).to(device())
+        cfg = run.settings(variant, "train") | {"seed": 0}
+        if not train(diff, *w["train"][:2], w["val"][:2], cfg, path, max_seconds=left):
             raise SystemExit(75)
         h = torch.load(path, map_location="cpu", weights_only=False)["state"]["history"]
         rows += [{"trial": name, "step": s, "train": x, "val": v} for s, x, v in h]
-    t = pd.DataFrame(rows)
-    t.to_csv(run.out / "sweep.csv", index=False)
-    print(t.loc[t.groupby("trial").val.idxmin()].round(4).to_string(index=False))
+        if not score.exists():
+            score.write_text(json.dumps(run.skill(diff.eval(), variant)))
+        s = json.loads(score.read_text())
+        best = min(h, key=lambda x: x[2])
+        scores.append({"trial": name, "best_step": best[0], "train": best[1], "val": best[2]} | s | {"crps_ratio": sum(s.values()) / len(s)})
+        print(scores[-1], flush=True)
+    pd.DataFrame(rows).to_csv(run.out / "sweep_curves.csv", index=False)
+    t = pd.DataFrame(scores)
+    t.to_csv(run.out / "sweep.csv", index=False, float_format="%.5g")
+    print(t.round(4).to_string(index=False))
 
 
 if __name__ == "__main__":

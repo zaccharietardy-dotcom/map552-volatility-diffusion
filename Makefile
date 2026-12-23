@@ -11,7 +11,9 @@ BASE   := $(foreach s,$(SEEDS),base_$(s))
 MODELS := $(BASE) $(foreach s,$(SEEDS),s10_$(s))
 TUNED  := $(foreach s,$(SEEDS),base_$(s)_ft-physical base_$(s)_ft-standardised)
 GEN    := $(MODELS) $(TUNED)
-SCEN   := pca-var oracle $(GEN)
+REFS   := $(foreach r,pca-var historical oracle,$(r) $(r)_1 $(r)_2)
+MAIN   ?= base
+MAINS  := $(foreach s,$(SEEDS),$(MAIN)_$(s))
 
 .PHONY: slides setup test lint toy data sweep train finetune sample evaluate figures full fast notebook report $(addprefix fig-,$(FIGS) toy)
 
@@ -45,9 +47,11 @@ sample:
 	$(RUN) rollout --config $(CONFIG) --tags base_0
 
 evaluate:
-	$(RUN) law --config $(CONFIG) --tags pca-var $(GEN)
-	$(RUN) hedge --config $(CONFIG) --tags unhedged delta delta-vega oracle-exact $(SCEN) $(addsuffix +rw,$(SCEN))
+	$(RUN) law --config $(CONFIG) --tags pca-var historical $(GEN)
+	$(RUN) hedge --config $(CONFIG) --tags unhedged delta delta-vega oracle-exact $(REFS) $(GEN)
+	$(RUN) hedge --config $(CONFIG) --tags $(foreach m,pca-var oracle $(MAINS),$(m)+rw $(m)+a0 $(m)+a0+rw)
 	$(RUN) table --config $(CONFIG)
+	$(PY) scripts/verdict.py --config $(CONFIG)
 
 # --- figures and tables ---------------------------------------------------------------
 fig-toy:

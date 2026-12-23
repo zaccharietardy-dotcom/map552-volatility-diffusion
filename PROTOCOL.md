@@ -16,10 +16,12 @@ Each question has one main measure and one threshold. A statement is made only i
 
 | | Question | Main measure | Threshold |
 |---|---|---|---|
-| Q1 | Is the true law of tomorrow recovered? | Wasserstein-1 distance to the true law, in units of its standard deviation, averaged over five features (return, at-the-money 1 month and 1 year, skew, wing) | "recovered" if at most 1.5 times the distance between two independent samples of the true law; "better than Gaussian scenarios" if smaller on at least 4 features out of 5 |
-| Q2 | Does fine-tuning remove static arbitrage without damaging the law? | mean penalty L; distance of Q1 | "removes" if L falls by at least half; "without damage" if the distance grows by at most 10 % |
-| Q3 | Does the diffusion model hedge better? | 1 % VaR of the cumulative error, six straddles pooled; compared with delta-vega, Gaussian scenarios and the true law | the interval of the paired difference excludes 0. Three comparisons, so each interval has level 98.3 %. The rule must hold for the 1 % VaR **and** for both tails at once (change 1) |
-| Q4 | What does a spurious one-day drift change, and does reweighting help? (change 2) | mean one-day drift of the hedging instruments; 1 % VaR and both tails, with a free constant A and with A = 0 | drift: falls by at least half; hedging: same rule as Q3, one interval at 95 % for each version |
+| Q1 | Is the true law of tomorrow recovered? | Wasserstein-1 distance to the true law, in units of its standard deviation, for the return, the one-month at-the-money volatility and the one-month skew | "recovered" if at most 1.5 times the distance between two independent samples of the true law, on each of the three; "better than Gaussian scenarios" if smaller on each of the three |
+| Q2 | Does fine-tuning remove static arbitrage without damaging the law? | mean penalty L; frequency of butterfly violations above 1e-4; distances of Q1 | "removes" if both fall by at least half; "without damage" if no distance grows by more than 10 % |
+| Q3 | Does the diffusion model hedge better? | 95 % quantile of the worst-side loss: absolute cumulative error before costs, plus the costs paid. Six straddles and 21 days pooled | "better than X" if the interval of the paired difference is below 0; "useful model" if better than both Gaussian and historical scenarios; "close to the true law" if the interval of the difference is below 0.5 point. Level 98.3 % |
+| Q4 | What does a spurious one-day drift change, and does reweighting help? | same loss as Q3, with a free constant A and with A = 0 | interval of the paired difference below 0, level 95 % |
+
+An interval that contains 0 is never read as "equal". It means "not shown".
 
 ## Uncertainty
 
@@ -27,11 +29,15 @@ Each question has one main measure and one threshold. A statement is made only i
   one episode share its path and are never separated.
 - Law and arbitrage: the five test paths are the independent units. The report shows the range over paths.
 - Training: three seeds. The report shows each seed, never the best one.
+- Scenarios: Gaussian, historical and true-law hedges are run with three independent scenario draws.
+  Their statistics are averaged in the comparisons.
+- Main intervals use 10,000 redraws.
 
 ## Secondary results
 
-Everything else (other quantiles, standard deviation, single moneyness levels, noise offset s = 10,
-reward on standardised surfaces) is descriptive. It is reported without a claim of significance.
+Everything else is descriptive: other quantiles, the VaR of the paper, standard deviation, single
+moneyness levels, noise offset s = 10, reward on standardised surfaces, the two features made mostly of
+quote noise, the drift of the scenarios. It is reported without a claim of significance.
 
 ## Changes
 
@@ -48,3 +54,24 @@ reward on standardised surfaces) is descriptive. It is reported without a claim 
    We now compare hedges with a free A, as in the paper, and with A = 0, where the drift matters.
    We also stop saying that reweighting removes arbitrage: positive weights do not change which
    scenarios are possible.
+
+3. **23 December 2026. All diffusion models are discarded and trained again.** A code review found that
+   the GPU random generator restarted from the same state after each validation pass. After step 500 the
+   models saw the same 500 random batches again and again, and the three seeds shared them. The
+   scenario files of these models are set aside. During that review, the reviewer looked at the test scenarios of two of these discarded
+   models to check the dates, and reported to us that their volatility forecasts were poor. No other test
+   evaluation of a diffusion model was made. As a consequence we now also compare, **on the validation path only**, networks
+   that generate the change of the surface instead of its level.
+4. **23 December 2026, before any evaluation of the new models. New main loss and new references.**
+   In the paper's VaR, costs are added to the signed error, so in the tail that is read, higher costs
+   look like a gain. On our reference methods this explains most of the gap between Gaussian scenarios
+   and the true law. Our main loss now counts costs as a loss on both sides. We read it at the 95 %
+   level: at 99 % the reference methods themselves cannot be separated. We add historical scenarios (today
+   plus a past one-day move), a baseline without any model. The reference results were
+   known when these rules were written. The thresholds are blind for diffusion models only.
+5. **23 December 2026. The setting is chosen on the validation CRPS** of the three features of Q1 against the
+   realised next day, relative to Gaussian scenarios. The noise-prediction loss cannot compare networks that generate
+   different quantities. The variant with the best score becomes the main model of Q1 to Q4. The
+   version that generates levels, as in the paper, is reported next to it with the same measures.
+6. **Drift.** Its first definition was dominated by nearly worthless options on the last days. It is now measured on the index and on
+   options worth more than one point, always next to the value of the true law. It has no threshold.
