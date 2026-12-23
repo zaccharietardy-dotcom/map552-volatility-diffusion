@@ -12,6 +12,7 @@ from torch import nn
 from torch.utils.checkpoint import checkpoint
 
 from .arbitrage import penalty_torch
+from .diffusion import atomic_save
 from .surface import N_GRID
 
 
@@ -96,8 +97,10 @@ def finetune(diff, past, mean, std, cfg: dict, path, log=print, max_seconds: flo
         history.append((step, float(real), float(kl)))
         if step % max(1, cfg["steps"] // 10) == 0:
             log(f"ft step {step:4d}  penalty {float(real):.5f}  kl {float(kl):.5f}  {time.time() - t0:.0f}s")
-        if time.time() - t0 > max_seconds or step == cfg["steps"] - 1:
-            torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "history": history}, path)
+        stop = time.time() - t0 > max_seconds or step == cfg["steps"] - 1
+        if stop or step % 20 == 19:
+            atomic_save({"model": model.state_dict(), "opt": opt.state_dict(), "history": history}, path)
+        if stop:
             break
     return model, history, len(history) >= cfg["steps"]
 

@@ -32,7 +32,7 @@ from .data import (
     true_scenarios,
     windows,
 )
-from .diffusion import Diffusion, device, train
+from .diffusion import Diffusion, atomic_save, device, train
 from .finetune import finetune, merge_lora
 from .hedging import N_DAYS, Backtest
 from .metrics import crps, episode_bootstrap, error_stats, w1
@@ -118,7 +118,7 @@ class Run:
         pd.DataFrame(hist, columns=["step", "penalty", "kl"]).to_csv(self.out / f"ft_{tag}.csv", index=False)
         if done:
             merge_lora(model.net)
-            torch.save({"best_model": model.state_dict()}, self.path(tag))
+            atomic_save({"best_model": model.state_dict()}, self.path(tag))
         print("complete" if done else "partial")
         return done
 
@@ -146,7 +146,9 @@ class Run:
                 z = diff.sample(torch.as_tensor(past[b : b + s["batch"]]).to(dev), 2 * s["n"], steps)
                 a, c = from_state(sc.inverse(z.cpu().numpy()))
                 r.append(a.astype(np.float32)), x.append(c.astype(np.float32))
-            np.savez(file, ret=np.concatenate(r), log_iv=np.concatenate(x))
+            tmp = file.with_suffix(".tmp.npz")
+            np.savez(tmp, ret=np.concatenate(r), log_iv=np.concatenate(x))
+            tmp.replace(file)
             print("sampled", name, i, f"{time.time() - t0:.0f}s", flush=True)
         return True
 

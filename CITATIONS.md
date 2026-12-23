@@ -6,9 +6,9 @@ is simulated by `src/voldiff/bates.py`.
 ## Paper and code under study
 - Y. Han, J. Y. Zhang, M. Torres, F. Acero, R. Xu (2026). *Diffusion models for dynamic volatility surface
   generation and data-driven hedging*. arXiv:2609.13402, version 4.
-- Authors' code: <https://github.com/yinbinhan/volatility-surface-simulation> (MIT). We read it to
-  settle details that the paper leaves open (noise schedule, loss weighting, hedge ratio cap,
-  choice of the LASSO penalty). Our implementation is separate.
+- Authors' code: <https://github.com/yinbinhan/volatility-surface-simulation> (MIT). It was used as a
+  reference for details that the paper leaves open (noise schedule, loss weighting, hedge ratio cap,
+  choice of the LASSO penalty). None of it is copied here.
 
 ## Methods
 - D. Bates (1996). *Jumps and stochastic volatility: exchange rate processes implicit in
@@ -29,8 +29,8 @@ is simulated by `src/voldiff/bates.py`.
   Finance 30(2), 94-121. Scenario reweighting against static arbitrage.
 - M. Vuletić, R. Cont (2024). *VolGAN: a generative model for arbitrage-free implied volatility surfaces*.
   Applied Mathematical Finance 31(4), 203-238. We quote its published hedging results through Han et al.
-- R. Cont, M. Vuletić (2025). *Data-driven hedging with generative models*. SSRN 5282525. We could not read the
-  article itself and rely on its description by Han et al.
+- R. Cont, M. Vuletić (2025). *Data-driven hedging with generative models*. SSRN 5282525. The article itself
+  was not accessible. It is cited through its description by Han et al.
 
 - H. Cao, M. Chen, Y. Han, R. Xu (2026). *Diffusion models for adaptive sequential data generation*. arXiv:2606.06007.
 - Y. Han, M. Razaviyayn, R. Xu (2024). *Stochastic control for fine-tuning diffusion models*. arXiv:2412.18164.

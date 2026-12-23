@@ -102,6 +102,13 @@ def device() -> torch.device:
     return torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
 
 
+def atomic_save(obj, path) -> None:
+    """Write next to path, then rename. An interrupted run never leaves a broken file."""
+    tmp = path.with_name(path.name + ".tmp")
+    torch.save(obj, tmp)
+    os.replace(tmp, path)
+
+
 def lr_at(step: int, total: int, lr: float, warmup: float = 0.05) -> float:
     """Linear warm-up, then one cosine decay to 1% of lr."""
     w = max(1, int(warmup * total))
@@ -161,8 +168,8 @@ def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_se
             if vl < state["best"]:
                 state["best"] = vl
                 best_model = {k: v.clone() for k, v in ema.state_dict().items()}
-            torch.save({"state": state, "model": diff.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(),
-                            "best_model": best_model, "cfg": cfg}, path)
+            atomic_save({"state": state, "model": diff.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(),
+                         "best_model": best_model, "cfg": cfg}, path)
             s, tr, vl = state["history"][-1]
             log(f"step {s:6d}  train {tr:.4f}  val {vl:.4f}  best {state['best']:.4f}  {time.time() - t0:.0f}s")
             if time.time() - t0 > max_seconds and state["step"] < cfg["steps"]:
