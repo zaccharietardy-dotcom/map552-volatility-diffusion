@@ -135,3 +135,16 @@ def test_pca_var_recovers_linear_dynamics():
     r, x = PcaVar(ret, iv, 1).sample(ret[-2:-1], iv[-2:-1], 5000, rng)
     assert abs(x[0, :, 49].mean() - 0.9 * f[-2]) < 0.02
     assert abs(x[0, :, 49].std() - 0.1) < 0.01 and abs(r.std() - 0.01) < 0.001
+
+
+def test_selection_rule_breaks_ties_by_list_order():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    from select_setting import select
+
+    names = ["a", "b", "c"]
+    assert select({"a": 1.009, "b": 1.0, "c": 0.999}, names) == "a"
+    assert select({"a": 1.02, "b": 1.005, "c": 1.0}, names) == "b"
+    assert select({"a": 1.02, "b": 1.02, "c": 1.0}, names) == "c"
