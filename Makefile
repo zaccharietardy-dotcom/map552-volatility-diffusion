@@ -55,12 +55,13 @@ sample:
 evaluate:
 	$(RUN) law --config $(CONFIG) --tags pca-var historical $(GEN)
 	$(RUN) hedge --config $(CONFIG) --tags unhedged delta delta-vega oracle-exact $(REFS) $(GEN)
-	$(RUN) hedge --config $(CONFIG) --tags $(foreach m,pca-var oracle $(MAINS),$(m)+rw $(m)+a0 $(m)+a0+rw)
+	$(RUN) hedge --config $(CONFIG) --tags $(foreach m,pca-var oracle $(MAINS),$(m)+rw $(m)+a0 $(m)+a0+rw) historical+a0
 	$(RUN) table --config $(CONFIG)
 	$(PY) scripts/verdict.py --config $(CONFIG)
 	$(PY) scripts/checks.py --config $(CONFIG)
 	$(PY) scripts/drift.py run --config $(CONFIG)
 	$(PY) scripts/drift.py table --config $(CONFIG)
+	$(PY) scripts/quote_error.py --config $(CONFIG)
 	$(PY) scripts/report_numbers.py --config $(CONFIG)
 
 # --- figures and tables ---------------------------------------------------------------

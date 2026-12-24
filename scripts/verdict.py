@@ -58,7 +58,7 @@ def hedging(run) -> list[dict]:
     loss = {f.stem.removeprefix("hedge_"): np.load(f)["worst"] for f in sorted(run.dir.glob("hedge_*.npz"))}
     ref = {r: pick(loss, rf"{r}(_\d+)?") for r in ("delta-vega", "pca-var", "historical", "oracle")}
     models = pick(loss, judged(run))
-    used = {k for v in ref.values() for k in v} | {k for k in loss if k.split("+")[0] in [*models, "pca-var", "oracle"]}
+    used = {k for v in ref.values() for k in v} | {k for k in loss if k.split("+")[0] in [*models, "pca-var", "oracle", "historical"]}
     loss = {k: loss[k] for k in sorted(used)}
     boot = episode_bootstrap(loss, run.cfg["eval"]["n_boot_main"], np.random.default_rng(6000), LOSS_Q)
     rows = []
@@ -76,7 +76,7 @@ def hedging(run) -> list[dict]:
     for a, b in (("pca-var", "delta-vega"), ("historical", "delta-vega"), ("pca-var", "historical"), ("oracle", "pca-var")):
         compare(f"Reference: against {b}", a, ref[b], 0.95, draws_of_a=ref[a])
     options = (("+a0", "", "cost of A = 0"), ("+rw", "", "reweighting, free A"), ("+a0+rw", "+a0", "reweighting, A = 0"))
-    for m in ("pca-var", "oracle"):
+    for m in ("pca-var", "oracle", "historical"):
         for a, b, name in options:
             if m + a in loss and m + b in loss:
                 compare(f"Reference: {name}", m + a, [m + b], 0.95)

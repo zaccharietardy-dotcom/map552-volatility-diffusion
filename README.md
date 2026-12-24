@@ -46,7 +46,7 @@ delete `runs/full/`. Do it too after any change of the code, because saved scena
 |---|---|
 | `configs/fast.yaml`, `configs/full.yaml` | every setting and every seed |
 | `src/voldiff/` | market (`bates.py`, `surface.py`), model (`model.py`, `diffusion.py`), fine-tuning, hedging, statistics |
-| `scripts/` | known-score experiment, comparison of settings, verdict, controls on the drift (`drift.py`), figures, list of the numbers quoted in the report (`report_numbers.py`) |
+| `scripts/` | known-score experiment, comparison of settings, verdict, controls on the drift (`drift.py`), share of today's quote error kept by the scenarios (`quote_error.py`), figures, list of the numbers quoted in the report (`report_numbers.py`) |
 | `runs/<name>/` | data, models and scenarios, not in git |
 | `results/<name>/` | the CSV files behind the figures. `results/full` and `results/toy` are in git |
 | `report/figures/`, `report/tables/` | written by `make figures` |

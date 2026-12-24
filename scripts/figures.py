@@ -271,6 +271,27 @@ def law(run):
     fig.tight_layout()
     save(fig, "law")
 
+    # Shorter version for the slides, with the frequency of butterfly violations.
+    fams = [f for f in ("historical", "pca-var", "base", "moves") if f in fams]
+    a = pd.read_csv(run.out / "arbitrage.csv").set_index("model").frequency_l3 * 100
+    fig, axes = plt.subplots(1, 4, figsize=(8.2, 2.3), sharey=True)
+    for ax, (f, name) in zip(axes, (("return", "Return"), ("atm_1m", "One-month volatility"), ("skew_1m", "One-month skew"))):
+        ax.axvspan(0, 1.5, color=GRID, alpha=0.8, lw=0)
+        for y, m in enumerate(reversed(fams)):
+            x = g.loc[g.fam == m, f]
+            ax.plot(x, [y] * len(x), "o", color=COLOR[m], ms=8, mec="white", mew=0.8)
+        ax.set(title=name, ylim=(-0.6, len(fams) - 0.4), xlim=(0, 9), xticks=(1, 3, 5, 7, 9)), ax.grid(axis="y", visible=False)
+    axes[1].set_xlabel("distance to the true law (1 = two true samples)")
+    for y, m in enumerate(reversed(fams)):
+        x = a[a.index.map(family) == m].mean()
+        axes[3].barh(y, x, height=0.5, color=COLOR[m]), axes[3].text(x + 2, y, f"{x:.0f}", va="center")
+    axes[3].axvline(a["true-redraw"], color=MUTED, lw=1.2, ls="--")
+    axes[3].set(title="Convexity violated", xlim=(0, 100), xlabel="% of surfaces (dashed: true law)"), axes[3].grid(axis="y", visible=False)
+    axes[0].set_yticks(range(len(fams)), [LABEL[f] for f in reversed(fams)])
+    axes[0].tick_params(axis="y", labelcolor=INK, length=0)
+    fig.tight_layout()
+    save(fig, "law_slide")
+
 
 def drift(run):
     """Controls with the true law: a known drift of the index, and the cost of A = 0 with and without quote noise."""

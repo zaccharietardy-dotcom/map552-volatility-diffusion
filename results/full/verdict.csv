@@ -1,11 +1,84 @@
-question,model,value,lo,hi,threshold,holds
-Reference: against delta-vega,pca-var,-1.3555,-1.8978,-0.92226,interval below 0,True
-Reference: against delta-vega,historical,-1.0783,-1.5388,-0.69179,interval below 0,True
-Reference: against historical,pca-var,-0.27722,-0.51029,-0.058121,interval below 0,True
-Reference: against pca-var,oracle,-0.72309,-0.98544,-0.4987,interval below 0,True
-Reference: cost of A = 0,pca-var+a0,0.45777,0.27888,0.63153,interval below 0,False
-"Reference: reweighting, free A",pca-var+rw,-0.02305,-0.15849,0.11817,interval below 0,False
-"Reference: reweighting, A = 0",pca-var+a0+rw,-0.059186,-0.20825,0.1027,interval below 0,False
-Reference: cost of A = 0,oracle+a0,0.56221,0.41808,0.75653,interval below 0,False
-"Reference: reweighting, free A",oracle+rw,-0.11875,-0.2267,-0.010035,interval below 0,True
-"Reference: reweighting, A = 0",oracle+a0+rw,-0.1234,-0.27538,0.00091872,interval below 0,False
+question,model,value,threshold,holds,lo,hi
+"Q1 recovered (worst feature, ratio to the floor)",base_0,7.9798,<= 1.5,False,,
+"Q1 better than Gaussian (worst feature, ratio)",base_0,2.2585,< 1,False,,
+"Q1 recovered (worst feature, ratio to the floor)",base_1,8.0631,<= 1.5,False,,
+"Q1 better than Gaussian (worst feature, ratio)",base_1,2.2821,< 1,False,,
+"Q1 recovered (worst feature, ratio to the floor)",base_2,7.9867,<= 1.5,False,,
+"Q1 better than Gaussian (worst feature, ratio)",base_2,2.2605,< 1,False,,
+"Q1 recovered (worst feature, ratio to the floor)",moves_0,5.7664,<= 1.5,False,,
+"Q1 better than Gaussian (worst feature, ratio)",moves_0,1.2205,< 1,False,,
+"Q1 recovered (worst feature, ratio to the floor)",moves_1,5.8314,<= 1.5,False,,
+"Q1 better than Gaussian (worst feature, ratio)",moves_1,1.2343,< 1,False,,
+"Q1 recovered (worst feature, ratio to the floor)",moves_2,5.8299,<= 1.5,False,,
+"Q1 better than Gaussian (worst feature, ratio)",moves_2,1.234,< 1,False,,
+Q2 fall of the mean penalty,base_0_ft-physical,0.48649,>= 0.5,False,,
+Q2 fall of the butterfly frequency,base_0_ft-physical,0.32095,>= 0.5,False,,
+Q2 growth of the distance (worst feature),base_0_ft-physical,0.027582,<= 0.1,True,,
+Q2 fall of the mean penalty,base_1_ft-physical,0.50581,>= 0.5,True,,
+Q2 fall of the butterfly frequency,base_1_ft-physical,0.3393,>= 0.5,False,,
+Q2 growth of the distance (worst feature),base_1_ft-physical,0.22735,<= 0.1,False,,
+Q2 fall of the mean penalty,base_2_ft-physical,0.441,>= 0.5,False,,
+Q2 fall of the butterfly frequency,base_2_ft-physical,0.28758,>= 0.5,False,,
+Q2 growth of the distance (worst feature),base_2_ft-physical,0.1051,<= 0.1,False,,
+Q2 fall of the mean penalty,moves_0_ft-physical,0.028446,>= 0.5,False,,
+Q2 fall of the butterfly frequency,moves_0_ft-physical,0.0061007,>= 0.5,False,,
+Q2 growth of the distance (worst feature),moves_0_ft-physical,0.0022385,<= 0.1,True,,
+Q2 fall of the mean penalty,moves_1_ft-physical,0.041045,>= 0.5,False,,
+Q2 fall of the butterfly frequency,moves_1_ft-physical,0.0079562,>= 0.5,False,,
+Q2 growth of the distance (worst feature),moves_1_ft-physical,0.27397,<= 0.1,False,,
+Q2 fall of the mean penalty,moves_2_ft-physical,0.041285,>= 0.5,False,,
+Q2 fall of the butterfly frequency,moves_2_ft-physical,0.0083799,>= 0.5,False,,
+Q2 growth of the distance (worst feature),moves_2_ft-physical,0.0063844,<= 0.1,True,,
+Reference: against delta-vega,pca-var,-1.3555,interval below 0,True,-1.8978,-0.92226
+Reference: against delta-vega,historical,-1.0783,interval below 0,True,-1.5388,-0.69179
+Reference: against historical,pca-var,-0.27722,interval below 0,True,-0.51029,-0.058121
+Reference: against pca-var,oracle,-0.72309,interval below 0,True,-0.98544,-0.4987
+Reference: cost of A = 0,pca-var+a0,0.45777,interval below 0,False,0.27888,0.63153
+"Reference: reweighting, free A",pca-var+rw,-0.02305,interval below 0,False,-0.15849,0.11817
+"Reference: reweighting, A = 0",pca-var+a0+rw,-0.059186,interval below 0,False,-0.20825,0.1027
+Reference: cost of A = 0,oracle+a0,0.56221,interval below 0,False,0.41808,0.75653
+"Reference: reweighting, free A",oracle+rw,-0.11875,interval below 0,True,-0.2267,-0.010035
+"Reference: reweighting, A = 0",oracle+a0+rw,-0.1234,interval below 0,False,-0.27538,0.00091872
+Reference: cost of A = 0,historical+a0,-0.040057,interval below 0,False,-0.20422,0.058705
+Q3 better than delta-vega,base_0,-1.6021,interval below 0,True,-2.266,-1.0487
+Q3 better than pca-var,base_0,-0.24659,interval below 0,False,-0.54629,0.033136
+Q3 better than historical,base_0,-0.52381,interval below 0,True,-0.86659,-0.19816
+Q3 close to the true law,base_0,0.4765,interval below 0.5,False,0.22961,0.76423
+Q4 cost of A = 0,base_0+a0,0.20287,interval below 0,False,-0.014981,0.40217
+"Q4 reweighting, free A",base_0+rw,0.036784,interval below 0,False,-0.11122,0.18085
+"Q4 reweighting, A = 0",base_0+a0+rw,0.32733,interval below 0,False,0.080234,0.57306
+Q3 better than delta-vega,base_1,-1.5504,interval below 0,True,-2.2077,-1.0029
+Q3 better than pca-var,base_1,-0.1949,interval below 0,False,-0.50223,0.087455
+Q3 better than historical,base_1,-0.47212,interval below 0,True,-0.81548,-0.15041
+Q3 close to the true law,base_1,0.52819,interval below 0.5,False,0.27877,0.83027
+Q4 cost of A = 0,base_1+a0,0.27974,interval below 0,False,0.043644,0.53034
+"Q4 reweighting, free A",base_1+rw,-0.014802,interval below 0,False,-0.17839,0.16091
+"Q4 reweighting, A = 0",base_1+a0+rw,0.13012,interval below 0,False,-0.13633,0.37542
+Q3 better than delta-vega,base_2,-1.5827,interval below 0,True,-2.2852,-1.0377
+Q3 better than pca-var,base_2,-0.22721,interval below 0,False,-0.53643,0.012606
+Q3 better than historical,base_2,-0.50442,interval below 0,True,-0.88008,-0.19897
+Q3 close to the true law,base_2,0.49589,interval below 0.5,False,0.23376,0.72691
+Q4 cost of A = 0,base_2+a0,0.12177,interval below 0,False,-0.098121,0.41817
+"Q4 reweighting, free A",base_2+rw,0.049205,interval below 0,False,-0.11335,0.21992
+"Q4 reweighting, A = 0",base_2+a0+rw,0.25175,interval below 0,False,0.014602,0.47652
+Q3 better than delta-vega,moves_0,-1.2778,interval below 0,True,-1.9446,-0.74204
+Q3 better than pca-var,moves_0,0.077723,interval below 0,False,-0.17497,0.31486
+Q3 better than historical,moves_0,-0.19949,interval below 0,False,-0.51133,0.059969
+Q3 close to the true law,moves_0,0.80082,interval below 0.5,False,0.51237,1.0928
+Q4 cost of A = 0,moves_0+a0,-0.12633,interval below 0,False,-0.22285,0.033692
+"Q4 reweighting, free A",moves_0+rw,-0.094797,interval below 0,False,-0.19265,0.0088026
+"Q4 reweighting, A = 0",moves_0+a0+rw,-0.017042,interval below 0,False,-0.18781,0.077965
+Q3 better than delta-vega,moves_1,-1.3697,interval below 0,True,-2.0642,-0.81518
+Q3 better than pca-var,moves_1,-0.014216,interval below 0,False,-0.27216,0.23029
+Q3 better than historical,moves_1,-0.29143,interval below 0,True,-0.62362,-0.0013908
+Q3 close to the true law,moves_1,0.70888,interval below 0.5,False,0.44337,0.97367
+Q4 cost of A = 0,moves_1+a0,-0.12654,interval below 0,False,-0.24485,0.027259
+"Q4 reweighting, free A",moves_1+rw,-0.054688,interval below 0,False,-0.14368,0.034908
+"Q4 reweighting, A = 0",moves_1+a0+rw,0.02199,interval below 0,False,-0.13416,0.14317
+Q3 better than delta-vega,moves_2,-1.3888,interval below 0,True,-2.0929,-0.82966
+Q3 better than pca-var,moves_2,-0.033328,interval below 0,False,-0.3076,0.20985
+Q3 better than historical,moves_2,-0.31055,interval below 0,True,-0.65961,-0.021435
+Q3 close to the true law,moves_2,0.68976,interval below 0.5,False,0.41996,0.95254
+Q4 cost of A = 0,moves_2+a0,-0.080506,interval below 0,False,-0.19638,0.11013
+"Q4 reweighting, free A",moves_2+rw,-0.093819,interval below 0,False,-0.18822,0.035609
+"Q4 reweighting, A = 0",moves_2+a0+rw,-0.035449,interval below 0,False,-0.21123,0.1025

@@ -1,0 +1,88 @@
+place,number,value
+law,"moves: distance / floor, return, each training",1.85  1.68  1.76
+law,"moves: distance / floor, atm_1m, each training",2.98  2.94  2.96
+law,"moves: distance / floor, skew_1m, each training",5.77  5.83  5.83
+law,"moves: worst of the three, each training",5.77  5.83  5.83
+law,"base: distance / floor, return, each training",1.83  1.92  1.93
+law,"base: distance / floor, atm_1m, each training",7.98  8.06  7.99
+law,"base: distance / floor, skew_1m, each training",5.24  5.28  5.33
+law,"base: worst of the three, each training",7.98  8.06  7.99
+law,"Gaussian scenarios: distance / floor, return, atm_1m, skew_1m",2.21  3.53  4.72
+law,"historical scenarios: distance / floor, return, atm_1m, skew_1m",1.95  3.02  5.68
+law,"moves: gap of the correlation between return and volatility, each training",0.0997  0.0963  0.101
+law,"base: gap of the correlation between return and volatility, each training",0.105  0.112  0.103
+law,"the same between two true samples, then Gaussian scenarios",0.0927  0.146
+law,20 days ahead: std of the one-month volatility / true std,1.65
+fine-tuning,"butterfly frequency (%), training data, then a second sample of the true law",24.2  28.6
+fine-tuning,"moves: butterfly frequency before fine-tuning (%), each training",82  82  81.9
+fine-tuning,"base: butterfly frequency before fine-tuning (%), each training",26.7  27  26.6
+fine-tuning,"s10: butterfly frequency before fine-tuning (%), each training",18.8  18.9  18.8
+fine-tuning,"moves: change of the 95 % loss, each training",0.0152  0.231  0.0323
+fine-tuning,"moves: change of the 1 % VaR of the authors' code, each training",0.123  0.551  0.0526
+fine-tuning,"base: change of the 95 % loss, each training",0.225  0.371  0.27
+fine-tuning,"base: change of the 1 % VaR of the authors' code, each training",0.182  0.696  0.525
+fine-tuning,"moves: fall of the mean penalty (%), each training",2.84  4.1  4.13
+fine-tuning,"moves: fall of the butterfly frequency (%), each training",0.61  0.796  0.838
+fine-tuning,"moves: largest growth of a distance (%), each training",0.224  27.4  0.638
+fine-tuning,"base: fall of the mean penalty (%), each training",48.6  50.6  44.1
+fine-tuning,"base: fall of the butterfly frequency (%), each training",32.1  33.9  28.8
+fine-tuning,"base: largest growth of a distance (%), each training",2.76  22.7  10.5
+fine-tuning,"moves, physical reward: change of the mean penalty on real volatilities (%), each training",-2.84  -4.1  -4.13
+fine-tuning,"moves, standardised reward: change of the mean penalty on real volatilities (%), each training",-49.5  -51.8  -51.9
+hedging,"moves: loss, each training, then mean",3.75  3.66  3.64  3.68
+hedging,"moves: better than pca-var, least favourable training: gap, lo, hi",0.0777  -0.175  0.315
+hedging,"moves: better than historical, least favourable training: gap, lo, hi",-0.199  -0.511  0.06
+hedging,"moves: better than delta-vega, least favourable training: gap, lo, hi",-1.28  -1.94  -0.742
+hedging,"moves: close to the true law, least favourable training: gap, lo, hi",0.801  0.512  1.09
+hedging,"base: loss, each training, then mean",3.43  3.48  3.45  3.45
+hedging,"base: better than pca-var, least favourable training: gap, lo, hi",-0.195  -0.502  0.0875
+hedging,"base: better than historical, least favourable training: gap, lo, hi",-0.472  -0.815  -0.15
+hedging,"base: better than delta-vega, least favourable training: gap, lo, hi",-1.55  -2.21  -1
+hedging,"base: close to the true law, least favourable training: gap, lo, hi",0.528  0.279  0.83
+extension,"moves: drift of the scenarios, each training",0.293  0.252  0.302
+extension,"moves_0+a0: cost of A = 0: gap, lo, hi",-0.126  -0.223  0.0337
+extension,"moves_1+a0: cost of A = 0: gap, lo, hi",-0.127  -0.245  0.0273
+extension,"moves_2+a0: cost of A = 0: gap, lo, hi",-0.0805  -0.196  0.11
+extension,"moves_0+rw: reweighting, free A: gap, lo, hi",-0.0948  -0.193  0.0088
+extension,"moves_1+rw: reweighting, free A: gap, lo, hi",-0.0547  -0.144  0.0349
+extension,"moves_2+rw: reweighting, free A: gap, lo, hi",-0.0938  -0.188  0.0356
+extension,"moves_0+a0+rw: reweighting, A = 0: gap, lo, hi",-0.017  -0.188  0.078
+extension,"moves_1+a0+rw: reweighting, A = 0: gap, lo, hi",0.022  -0.134  0.143
+extension,"moves_2+a0+rw: reweighting, A = 0: gap, lo, hi",-0.0354  -0.211  0.102
+extension,"base: drift of the scenarios, each training",0.435  0.442  0.487
+extension,"base_0+a0: cost of A = 0: gap, lo, hi",0.203  -0.015  0.402
+extension,"base_1+a0: cost of A = 0: gap, lo, hi",0.28  0.0436  0.53
+extension,"base_2+a0: cost of A = 0: gap, lo, hi",0.122  -0.0981  0.418
+extension,"base_0+rw: reweighting, free A: gap, lo, hi",0.0368  -0.111  0.181
+extension,"base_1+rw: reweighting, free A: gap, lo, hi",-0.0148  -0.178  0.161
+extension,"base_2+rw: reweighting, free A: gap, lo, hi",0.0492  -0.113  0.22
+extension,"base_0+a0+rw: reweighting, A = 0: gap, lo, hi",0.327  0.0802  0.573
+extension,"base_1+a0+rw: reweighting, A = 0: gap, lo, hi",0.13  -0.136  0.375
+extension,"base_2+a0+rw: reweighting, A = 0: gap, lo, hi",0.252  0.0146  0.477
+extension,pca-var: drift of the scenarios,0.171
+extension,historical: drift of the scenarios,0.176
+extension,oracle: drift of the scenarios,0.141
+extension,"average index move of the scenarios (points), oracle",2.86
+extension,"average index move of the scenarios (daily standard deviations), oracle",0.0784
+extension,"average index move of the scenarios (points), pca-var",3.38
+extension,"average index move of the scenarios (daily standard deviations), pca-var",0.0983
+extension,"average index move of the scenarios (points), historical",2.52
+extension,"average index move of the scenarios (daily standard deviations), historical",0.075
+extension,"average index move of the scenarios (points), base_0",6.32
+extension,"average index move of the scenarios (daily standard deviations), base_0",0.224
+extension,"average index move of the scenarios (points), base_1",6.5
+extension,"average index move of the scenarios (daily standard deviations), base_1",0.226
+extension,"average index move of the scenarios (points), base_2",7.07
+extension,"average index move of the scenarios (daily standard deviations), base_2",0.247
+extension,"average index move of the scenarios (points), moves_0",5.35
+extension,"average index move of the scenarios (daily standard deviations), moves_0",0.185
+extension,"average index move of the scenarios (points), moves_1",4.36
+extension,"average index move of the scenarios (daily standard deviations), moves_1",0.148
+extension,"average index move of the scenarios (points), moves_2",4.65
+extension,"average index move of the scenarios (daily standard deviations), moves_2",0.161
+extension,"average index move of the scenarios (points), s10_0",6.47
+extension,"average index move of the scenarios (daily standard deviations), s10_0",0.229
+extension,"average index move of the scenarios (points), s10_1",6.33
+extension,"average index move of the scenarios (daily standard deviations), s10_1",0.221
+extension,"average index move of the scenarios (points), s10_2",7.02
+extension,"average index move of the scenarios (daily standard deviations), s10_2",0.241

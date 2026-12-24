@@ -43,9 +43,21 @@ share of dates with an arbitrage among 100 true scenarios (112 dates),0.83929
 "average index move of the scenarios (daily standard deviations), pca-var",0.098302
 "average index move of the scenarios (points), historical",2.5187
 "average index move of the scenarios (daily standard deviations), historical",0.075017
+"average index move of the scenarios (points), base_0",6.3227
+"average index move of the scenarios (daily standard deviations), base_0",0.22413
+"average index move of the scenarios (points), base_1",6.505
+"average index move of the scenarios (daily standard deviations), base_1",0.22584
+"average index move of the scenarios (points), base_2",7.068
+"average index move of the scenarios (daily standard deviations), base_2",0.2469
 "average index move of the scenarios (points), moves_0",5.3461
 "average index move of the scenarios (daily standard deviations), moves_0",0.18527
 "average index move of the scenarios (points), moves_1",4.3577
 "average index move of the scenarios (daily standard deviations), moves_1",0.14806
 "average index move of the scenarios (points), moves_2",4.648
 "average index move of the scenarios (daily standard deviations), moves_2",0.1614
+"average index move of the scenarios (points), s10_0",6.4697
+"average index move of the scenarios (daily standard deviations), s10_0",0.2285
+"average index move of the scenarios (points), s10_1",6.3287
+"average index move of the scenarios (daily standard deviations), s10_1",0.22129
+"average index move of the scenarios (points), s10_2",7.0196
+"average index move of the scenarios (daily standard deviations), s10_2",0.24119

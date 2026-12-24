@@ -206,24 +206,27 @@
 \end{frame}
 
 \section{Results}
-\begin{frame}{What has the model learned?}
-  \begin{columns}[c]
+\begin{frame}{The true law is not recovered}
+  \centering\includegraphics[width=0.9\linewidth]{law_slide.pdf}\\
+  \begin{columns}[T]
+    \column{0.47\textwidth}
+    \footnotesize\textbf{Levels} (as in the paper) or \textbf{moves}, the change since today, chosen on validation. Three trainings each. Grey: recovered.
     \column{0.49\textwidth}
-    \todo{law of tomorrow: generated against true, 20 days ahead}
-    \column{0.49\textwidth}
-    \todo{static arbitrage: training data, true law, diffusion, fine-tuned}
+    \footnotesize\textbf{Fine-tuning} misses our goal, half of the violations: $-1\,\%$ for moves, $-29$ to $-34\,\%$ for levels.
   \end{columns}
-  \vspace{0.8em}\centering\small Seven settings compared on validation, rule written in advance. Levels: $1.21$. \textbf{Daily moves: $1.02$}. Gaussian scenarios: $1$ (lower is better).
+  \begin{resultbox}[Why? Measured after seeing the results]
+    \footnotesize Moves keep $99.9\,\%$ of the error of today's quotes, then add two more. True law with three quote errors: $80\,\%$ of violations.
+  \end{resultbox}
 \end{frame}
-\begin{frame}{Hedging: how far from the true law?}
+\begin{frame}{Hedging: no gain shown over simple scenarios}
   \begin{columns}[c]
     \column{0.55\textwidth}
     \small\begin{tabular}{lrr}\toprule Loss on the worse side, points & 95\,\% quantile & Runs\\\midrule
-      Delta & 6.3 & 1\\ Delta-vega & 5.0 & 1\\ Past moves drawn at random & 4.0 & 3\\ Gaussian scenarios & 3.7 & 3\\ \textcolor{polyaccent}{Diffusion, moves} & \textcolor{polyaccent}{to come} & 3\\ \textcolor{polyaccent}{Diffusion, levels} & \textcolor{polyaccent}{to come} & 3\\ \textcolor{polyaccent}{Diffusion, fine-tuned} & \textcolor{polyaccent}{to come} & 3\\ True law & 3.0 & 3\\\bottomrule\end{tabular}
+      Delta & 6.27 & 1\\ Delta-vega & 5.03 & 1\\ Past moves drawn at random & 3.95 & 3\\ Gaussian scenarios & 3.67 & 3\\ \textbf{Diffusion, moves} & \textbf{3.68} & 3\\ Diffusion, moves, fine-tuned & 3.78 & 3\\ Diffusion, levels & 3.45 & 3\\ True law & 2.95 & 3\\\bottomrule\end{tabular}
     \column{0.43\textwidth}
-    \small Straddles held $21$ days, index at $3\,000$. The true law also knows the hidden variance: a reference that is hard to reach.\\[0.5em]
+    \small Straddles held $21$ days, index at $3\,000$, $280$ episodes.\\[0.5em]
     \textbf{Loss:} absolute error $+$ costs paid. In the authors' code, costs \emph{lower} the VaR.\\[0.5em]
-    \textbf{Room left} between Gaussian scenarios and the true law: $0.72$ point, $[0.50,\,0.99]$ over $280$ redrawn episodes.
+    \textbf{Moves against} (worst training):\\ delta-vega $-1.28$ $[-1.94,-0.74]$\\ past moves $-0.20$ $[-0.51,0.06]$ (the two others: shown)\\ Gaussian $+0.08$ $[-0.17,0.31]$\\[0.5em] \alert{No training beats Gaussian scenarios.}
   \end{columns}
 \end{frame}
 
@@ -244,7 +247,7 @@
     \end{block}
   \end{columns}
   \vspace{0.4em}\footnotesize Example: moves $-1,0,+2$ have mean $+\frac13$. Weights $0.436,\,0.346,\,0.218$ bring it to $0$ (limit $\eta\to0$). Known tool (Avellaneda et al.\ 2001), applied here to one-day changes. It takes back $0.45$ of the $0.85$ point.
-  \todo{drift and tail losses, with and without $A$, before and after reweighting}
+  \begin{resultbox}\small\textbf{Our trained models} drift by only $0.15$ to $0.19$ daily std (true law: $0.08$). No gain of reweighting is shown for them.\end{resultbox}
 \end{frame}
 
 \section{Critique}
@@ -262,12 +265,12 @@
     \begin{block}{This study}
       \small\begin{itemize}
         \item Simulated market, one hidden factor
-        \item Small data set, large network: overfitting is checked on validation
+        \item Moves chosen on validation, but levels hedge better on the test ($3.45$ against $3.68$)
         \item With a real risk premium, reweighting would erase it
       \end{itemize}
     \end{block}
   \end{columns}
-  \todo{one-sentence conclusion}
+  \begin{resultbox}[Conclusion]\small On a market whose law is known, the retained model behaves like past moves drawn at random. It beats delta-vega on our loss. A gain over Gaussian scenarios is not shown.\end{resultbox}
 \end{frame}
 
 \backupbegin
@@ -279,6 +282,19 @@
     \[\partial_uq=-\nabla\!\cdot\Bigl(g\,\bigl[\tfrac12z+\nabla\log q\bigr]\,q\Bigr)+\tfrac g2\Delta q .\]
     \item This is the density equation of the reversed process. Same start, same equation, same law.
   \end{enumerate}
+\end{frame}
+\begin{frame}{Backup: hedging losses of all methods}
+  \centering\includegraphics[height=0.78\textheight]{hedging.pdf}
+\end{frame}
+\begin{frame}{Backup: distance to the true law, all models}
+  \centering\includegraphics[width=0.94\linewidth]{law.pdf}\\
+  \small With the reward of the authors' code (std.\ reward), fine-tuning moves the law far away. The standard deviation of the return falls to $0.3$ of the true one.
+\end{frame}
+\begin{frame}{Backup: static arbitrage}
+  \centering\includegraphics[width=0.94\linewidth]{arbitrage.pdf}
+\end{frame}
+\begin{frame}{Backup: constant $A$ and reweighting}
+  \centering\includegraphics[width=0.86\linewidth]{reweighting.pdf}
 \end{frame}
 \begin{frame}{Backup: score known in closed form}
   \centering\includegraphics[width=0.94\linewidth]{toy.pdf}\\
