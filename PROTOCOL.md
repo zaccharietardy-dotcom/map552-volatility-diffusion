@@ -39,6 +39,36 @@ Everything else is descriptive: other quantiles, the VaR of the paper, standard 
 moneyness levels, noise offset s = 10, reward on standardised surfaces, the two features made mostly of
 quote noise, the drift of the scenarios. It is reported without a claim of significance.
 
+## Reading grid of the final run
+
+Written on 24 December 2026, before the final training starts. It changes no rule for a "yes". It says which printed number answers each question
+and which sentence follows. "Yes" always means yes for the three training seeds. With one or two seeds out of three, the report
+writes "not shown: the answer depends on the training seed" and gives the three values.
+
+The answer of the project is the one of the main variant (`moves`). The levels version (`base`) is the comparison with the
+paper. A failure of one is never replaced by a success of the other.
+
+| | Line of `verdict.csv` | Yes if | Sentence if yes | Sentence if no |
+|---|---|---|---|---|
+| Q1a | `Q1 recovered`, worst of the three features | ratio at most 1.5 | the law of tomorrow is recovered on these three features | it is not recovered, the ratio is given |
+| Q1b | `Q1 better than Gaussian`, worst of the three features | ratio below 1 | closer to the true law than Gaussian scenarios | not closer on every feature, the failing ones are named |
+| Q2a | `Q2 fall of the mean penalty` and `Q2 fall of the butterfly frequency` | both at least 0.5 | fine-tuning removes most static arbitrage | it does not halve both, the two falls are given |
+| Q2b | `Q2 growth of the distance` | at most 0.1 | without damage to the law on these features | the law is damaged, or damage is not excluded |
+| Q3a | `Q3 better than pca-var` and `Q3 better than historical` | both intervals entirely below 0 | the model is useful for hedging in this market | its use is not shown against methods without a network |
+| Q3b | `Q3 better than delta-vega` | interval entirely below 0 | better than the classical hedge | not shown |
+| Q3c | `Q3 close to the true law` | interval entirely below 0.5 point | little remains to be gained | the gap to the true law is given |
+| Q4 | `Q4 reweighting, free A` and `Q4 reweighting, A = 0`, read separately | interval entirely below 0 | reweighting helps in that setting | no gain shown in that setting |
+
+If an interval lies entirely above 0 in Q3a, Q3b or Q4, the report writes "worse", not "not shown".
+
+**Checked before any reading.** All scenario files exist, have the same shape and contain finite numbers. The reference rows must
+be those already published (delta-vega 5.03, Gaussian 3.67, historical 3.95, true law 2.95). If one has moved, the run is
+investigated before the diffusion models are read.
+
+**What this run cannot answer.** One simulated market, one structure of target options, no real quotes. The networks train with
+smaller fine-tuning than in the paper. A failure here does not show that the method of the paper fails on real data. A success
+does not show that it works there.
+
 ## Changes
 
 1. **23 December 2026, before any evaluation of the final diffusion models. Both tails count.**
@@ -119,3 +149,5 @@ quote noise, the drift of the scenarios. It is reported without a claim of signi
    isolated numbers quoted in the report. `results/full/data.json` was still using an older threshold (any violation above rounding), it now uses 1e-4
    like the rest. In figures, the models are called "levels" and "moves", since our levels version does not use the
    noise schedule and the output of the authors.
+15. **24 December 2026, before the final training starts. Reading grid added.** It fixes in advance the sentence that follows each
+   outcome. No question, measure or threshold changes.
