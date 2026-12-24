@@ -67,7 +67,8 @@ def main():
     add(f"share of dates with an arbitrage among 100 true scenarios ({len(found)} dates)", np.mean(found))
 
     # 6. How concentrated are the errors?
-    for m in ("delta", "delta-vega", "historical", "pca-var", "oracle"):
+    draws = [m + k for m in ("historical", "pca-var", "oracle") for k in ("", "_1", "_2")]
+    for m in ["delta", "delta-vega", *(m for m in draws if (run.dir / f"hedge_{m}.npz").exists())]:
         with np.load(run.dir / f"hedge_{m}.npz") as z:
             e = z["cumulative"]
         sq = (e**2).sum((1, 2))
@@ -87,6 +88,7 @@ def main():
         d = np.arange(HISTORY, len(mk.ret) - 1, run.cfg["eval"]["law_every"])
         ret = np.asarray(run.scenarios(tag, 0, mk)(d)[0])[:, : run.cfg["sample"]["n"]]
         add(f"average index move of the scenarios (points), {tag}", np.abs(S0 * np.expm1(ret).mean(1)).mean())
+        add(f"average index move of the scenarios (daily standard deviations), {tag}", np.abs(ret.mean(1) / ret.std(1)).mean())
 
     t = pd.DataFrame(rows)
     t.to_csv(run.out / "checks.csv", index=False, float_format="%.5g")

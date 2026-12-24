@@ -58,6 +58,15 @@ def main():
     add("law", "20 days ahead: std of the one-month volatility / true std", spread[0] / spread[1])
 
     # Section 4.4, fine-tuning
+    code = pd.read_csv(run.out / "hedging.csv")
+    code = code[(code.kind == "cumulative") & (code.m0.astype(str) == "all")].set_index("method").var1
+    add("fine-tuning", "butterfly frequency (%), training data, then a second sample of the true law", *100 * arb.frequency_l3[["training", "true-redraw"]])
+    for v in (main_, "base", "s10"):
+        add("fine-tuning", f"{v}: butterfly frequency before fine-tuning (%), each training", *100 * arb.frequency_l3[seeds(arb.index, v)])
+    for v in (main_, "base"):
+        tuned = seeds(hedge.index, v, "_ft-physical")
+        for name, x in (("95 % loss", hedge.q95), ("1 % VaR of the authors' code", code)):
+            add("fine-tuning", f"{v}: change of the {name}, each training", *[x[m] - x[m.split("_ft-")[0]] for m in tuned])
     for v in (main_, "base"):
         for q, name in (("Q2 fall of the mean penalty", "fall of the mean penalty (%)"),
                         ("Q2 fall of the butterfly frequency", "fall of the butterfly frequency (%)"),

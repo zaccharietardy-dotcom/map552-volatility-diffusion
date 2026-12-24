@@ -17,7 +17,35 @@ share of dates with an arbitrage among 100 true scenarios (112 dates),0.83929
 "episodes in the worst 1 % of errors, delta",52
 "share of the squared error in the worst episode, delta-vega",0.90547
 "episodes in the worst 1 % of errors, delta-vega",66
+"share of the squared error in the worst episode, historical",0.89824
+"episodes in the worst 1 % of errors, historical",61
+"share of the squared error in the worst episode, historical_1",0.89288
+"episodes in the worst 1 % of errors, historical_1",60
+"share of the squared error in the worst episode, historical_2",0.91372
+"episodes in the worst 1 % of errors, historical_2",58
 "share of the squared error in the worst episode, pca-var",0.91285
 "episodes in the worst 1 % of errors, pca-var",69
+"share of the squared error in the worst episode, pca-var_1",0.92164
+"episodes in the worst 1 % of errors, pca-var_1",68
+"share of the squared error in the worst episode, pca-var_2",0.91678
+"episodes in the worst 1 % of errors, pca-var_2",69
 "share of the squared error in the worst episode, oracle",0.86371
 "episodes in the worst 1 % of errors, oracle",80
+"share of the squared error in the worst episode, oracle_1",0.95633
+"episodes in the worst 1 % of errors, oracle_1",68
+"share of the squared error in the worst episode, oracle_2",0.91686
+"episodes in the worst 1 % of errors, oracle_2",74
+"hedge ratio, two scenarios, drift of 0 point",0.94097
+"hedge ratio, two scenarios, drift of 1 point",0.94175
+"average index move of the scenarios (points), oracle",2.8579
+"average index move of the scenarios (daily standard deviations), oracle",0.078445
+"average index move of the scenarios (points), pca-var",3.3844
+"average index move of the scenarios (daily standard deviations), pca-var",0.098302
+"average index move of the scenarios (points), historical",2.5187
+"average index move of the scenarios (daily standard deviations), historical",0.075017
+"average index move of the scenarios (points), moves_0",5.3461
+"average index move of the scenarios (daily standard deviations), moves_0",0.18527
+"average index move of the scenarios (points), moves_1",4.3577
+"average index move of the scenarios (daily standard deviations), moves_1",0.14806
+"average index move of the scenarios (points), moves_2",4.648
+"average index move of the scenarios (daily standard deviations), moves_2",0.1614

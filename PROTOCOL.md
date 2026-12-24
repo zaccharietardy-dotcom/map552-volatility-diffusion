@@ -7,7 +7,7 @@ their scenarios were evaluated. Later changes are listed at the bottom, never ma
 and the hedging errors of the reference methods (unhedged, delta, delta-vega, Gaussian scenarios,
 true law). The thresholds below are therefore blind for the diffusion models only.
 
-**Never used for a choice:** the five test paths. The network setting was chosen on the validation path.
+**Never used for a choice:** the five test paths. The network setting was chosen on the validation path. (One qualification: change 3.)
 
 ## Main questions
 
@@ -163,3 +163,12 @@ does not show that it works there.
    - *Outcome, the same day (`results/full/drift.csv`).* With clean quotes the cost of A = 0 is -0.04 [-0.14, 0.02] instead of 0.56: the quote
      noise is the main reason. With a free A, a drift of 0.5 and 1 standard deviation costs 0.24 and 0.85 point. The effect called
      small in change 12 is therefore small only for a small drift. Reweighting lowers the loss by 0.26 and 0.45 point at these two values.
+17. **24 December 2026, before any evaluation of the diffusion models. One qualification, two additions to the report.**
+   - The idea of generating moves came after the remark of change 3, which was based on test scenarios of discarded models. The choice between the seven
+     settings used the validation path only, but the list itself was influenced by this remark. The report now says so.
+   - The report will also give the butterfly frequency before fine-tuning, next to that of the training data, and the change of our loss and
+     of the 1 % VaR caused by fine-tuning, because the paper makes these two comparisons. They are descriptive and have no threshold.
+18. **24 December 2026, 4 am. An early look, by mistake.** `scripts/checks.py` was run to refresh the numbers of the reference methods.
+   It also printed one number per final model of moves, before the planned opening of the test: the average index move of its scenarios on test dates,
+   0.19, 0.15 and 0.16 daily standard deviation for the three trainings, against 0.08 for the true law. This number is descriptive. It has no threshold
+   and enters no rule. No model, rule, measure or setting was changed after it. No distance, penalty or hedging loss of these models was seen.
