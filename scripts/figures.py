@@ -382,7 +382,10 @@ def main():
     if run.name != "full":  # a trial run must never overwrite the figures of the report
         FIG, TAB = Path(f"runs/{run.name}/figures"), Path(f"runs/{run.name}/tables")
     for name in ALL if a.name == "all" else [a.name]:
-        ALL[name](run)
+        try:
+            ALL[name](run)
+        except FileNotFoundError as e:
+            raise SystemExit(f"Figure '{name}' needs {e.filename}, which does not exist. Run the experiments first (make full, or make data).") from None
 
 
 if __name__ == "__main__":

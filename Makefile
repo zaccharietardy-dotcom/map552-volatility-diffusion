@@ -81,7 +81,7 @@ fast:
 	$(MAKE) data train finetune sample evaluate $(addprefix fig-,$(FIGS)) CONFIG=configs/fast.yaml SEEDS=0
 
 notebook:
-	uv run jupyter nbconvert --to notebook --execute --inplace notebooks/main.ipynb
+	uv run jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.record_timing=False notebooks/main.ipynb
 
 report:
 	cd report && tectonic main.tex && tectonic supplement.tex
