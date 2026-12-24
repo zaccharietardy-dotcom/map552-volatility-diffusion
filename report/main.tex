@@ -159,7 +159,7 @@ The three trainings of levels, not retained by our rule, all lose less than thos
 
 Episodes are redrawn as if independent although volatility persists, so the intervals are probably too narrow.
 
-\noindent\emph{The authors' settings}, added later with a rule fixed in advance (\code{PROTOCOL.md}, change 19): levels, output $Z_0$, $s=10$, their learning rate, $1\,000$ passes, three trainings. The worst ratio to the floor is \blank{} to \blank, the loss \blank{} points on average. This model hedges \altt{better than}{not visibly better than}{worse than} our levels version and \altt{better than}{not visibly better than}{worse than} Gaussian scenarios.
+\noindent\emph{The authors' settings}, added later with a rule fixed in advance (\code{PROTOCOL.md}, change 19): levels, output $Z_0$, $s=10$, their learning rate, $1\,000$ passes, three trainings. The law is not recovered: the worst ratio to the floor is $8.53$ to $8.94$ (volatility), against $7.98$ to $8.06$ for our levels version. The loss is $3.59$ points on average. This model is not shown to hedge better than our levels version ($+0.10$ to $+0.16$ point) or than Gaussian scenarios ($-0.13$ to $-0.06$).
 
 \section{Extension: a spurious drift}\label{sec:dynamic}
 $L$ judges each surface alone. Nothing prevents the scenarios from announcing an average gain on a traded option while rates are zero. In \eqref{eq:lasso} the

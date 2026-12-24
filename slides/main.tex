@@ -222,7 +222,7 @@
   \begin{columns}[c]
     \column{0.55\textwidth}
     \small\begin{tabular}{lrr}\toprule Loss on the worse side, points & 95\,\% quantile & Runs\\\midrule
-      Delta & 6.27 & 1\\ Delta-vega & 5.03 & 1\\ Past moves drawn at random & 3.95 & 3\\ Gaussian scenarios & 3.67 & 3\\ \textbf{Diffusion, moves} & \textbf{3.68} & 3\\ Diffusion, moves, fine-tuned & 3.78 & 3\\ Diffusion, levels & 3.45 & 3\\ True law & 2.95 & 3\\\bottomrule\end{tabular}
+      Delta & 6.27 & 1\\ Delta-vega & 5.03 & 1\\ Past moves drawn at random & 3.95 & 3\\ Gaussian scenarios & 3.67 & 3\\ \textbf{Diffusion, moves} & \textbf{3.68} & 3\\ Diffusion, moves, fine-tuned & 3.78 & 3\\ Diffusion, levels & 3.45 & 3\\ Diffusion, authors' settings & 3.59 & 3\\ True law & 2.95 & 3\\\bottomrule\end{tabular}
     \column{0.43\textwidth}
     \small Straddles held $21$ days, index at $3\,000$, $280$ episodes.\\[0.5em]
     \textbf{Loss:} absolute error $+$ costs paid. In the authors' code, costs \emph{lower} the VaR.\\[0.5em]

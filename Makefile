@@ -62,6 +62,7 @@ evaluate:
 	$(PY) scripts/drift.py run --config $(CONFIG)
 	$(PY) scripts/drift.py table --config $(CONFIG)
 	$(PY) scripts/quote_error.py --config $(CONFIG)
+	$(PY) scripts/jumps.py --config $(CONFIG)
 	$(PY) scripts/report_numbers.py --config $(CONFIG)
 
 # --- figures and tables ---------------------------------------------------------------

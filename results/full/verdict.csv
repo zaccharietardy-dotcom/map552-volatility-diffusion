@@ -82,3 +82,15 @@ Q3 close to the true law,moves_2,0.68976,interval below 0.5,False,0.41996,0.9525
 Q4 cost of A = 0,moves_2+a0,-0.080506,interval below 0,False,-0.19638,0.11013
 "Q4 reweighting, free A",moves_2+rw,-0.093819,interval below 0,False,-0.18822,0.035609
 "Q4 reweighting, A = 0",moves_2+a0+rw,-0.035449,interval below 0,False,-0.21123,0.1025
+"Added: recovered (worst feature, ratio to the floor)",authors_0,8.9442,<= 1.5,False,,
+"Added: closer to the truth than our levels version (worst feature, ratio to its best training)",authors_0,1.248,< 1,False,,
+Added: hedges better than our levels version,authors_0,0.16299,interval below 0,False,-0.015386,0.35745
+Added: hedges better than Gaussian scenarios,authors_0,-0.05991,interval below 0,False,-0.35413,0.21293
+"Added: recovered (worst feature, ratio to the floor)",authors_1,8.5318,<= 1.5,False,,
+"Added: closer to the truth than our levels version (worst feature, ratio to its best training)",authors_1,1.2057,< 1,False,,
+Added: hedges better than our levels version,authors_1,0.14915,interval below 0,False,-0.0090151,0.34857
+Added: hedges better than Gaussian scenarios,authors_1,-0.073752,interval below 0,False,-0.34778,0.19151
+"Added: recovered (worst feature, ratio to the floor)",authors_2,8.5531,<= 1.5,False,,
+"Added: closer to the truth than our levels version (worst feature, ratio to its best training)",authors_2,1.201,< 1,False,,
+Added: hedges better than our levels version,authors_2,0.096627,interval below 0,False,-0.08573,0.25899
+Added: hedges better than Gaussian scenarios,authors_2,-0.12627,interval below 0,False,-0.44536,0.14017
