@@ -75,12 +75,12 @@ def toy(_):
         ax[0].plot(x, pdf, color=col, label=f"last value {c:+.1f}")
     ax[0].set(title="Generated (bars) and true (lines) law", xlabel="next value", ylabel="density", ylim=(0, 1.0))
     ax[0].legend(loc="upper center", ncol=2)
-    names = {"v_0.008": ("$v$, $s=0.008$", BLUE, "-"), "x0_0.008": ("$x_0$, $s=0.008$", BLUE, "--"),
-             "v_10": ("$v$, $s=10$", ORANGE, "-"), "x0_10": ("$x_0$, $s=10$", ORANGE, "--")}
+    names = {"v_0.008": ("$v$, $s=0.008$", BLUE, "-"), "x0_0.008": ("$Z_0$, $s=0.008$", BLUE, "--"),
+             "v_10": ("$v$, $s=10$", ORANGE, "-"), "x0_10": ("$Z_0$, $s=10$", ORANGE, "--")}
     for f, (lab, col, ls) in names.items():
         t = pd.read_csv(res / f"score_{f}.csv")
         ax[1].plot(t.sigma, t.relative_score_error, ls, color=col, label=lab, marker="o", ms=3)
-    ax[1].set(xscale="log", yscale="log", title="Relative score error", xlabel=r"noise level $\sqrt{1-\bar\alpha_k}$")
+    ax[1].set(xscale="log", yscale="log", title="Relative score error", xlabel=r"noise level $\beta$")
     ax[1].legend(loc="center left", bbox_to_anchor=(1, 0.5), handlelength=3)
     save(fig, "toy")
 
@@ -272,6 +272,29 @@ def law(run):
     save(fig, "law")
 
 
+def drift(run):
+    """Controls with the true law: a known drift of the index, and the cost of A = 0 with and without quote noise."""
+    t = pd.read_csv(run.out / "drift.csv")
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(6.8, 2.7), width_ratios=(1.8, 1))
+    styles = (("free A", "free $A$", BLUE), ("+rw", "free $A$, reweighted", AQUA), ("+a0", "$A=0$", ORANGE), ("+a0+rw", "$A=0$, reweighted", VIOLET))
+    for i, (option, lab, col) in enumerate(styles):
+        g = t[(t.quotes == "noisy") & (t.option == option)]
+        x = g.drift + 0.022 * (i - 1.5)
+        ax.vlines(x, g.q95_lo, g.q95_hi, color=col, lw=1.4, alpha=0.4)
+        ax.plot(x, g.q95, "o-", color=col, lw=1.6, ms=4.5, mec="white", mew=0.6, label=lab)
+    ax.set(xlabel="drift added to the index (daily standard deviations)", xticks=sorted(set(t.drift)), title="Worst-side loss, exceeded in 5% of cases (points)")
+    ax.set_ylim(top=5.6), ax.legend(ncol=2, loc="upper left")
+    for x, quotes in enumerate(("noisy", "clean")):
+        q = t[(t.quotes == quotes) & (t.drift == 0) & (t.option == "+a0")].iloc[0]
+        bx.vlines(x, q.vs_free_A_lo, q.vs_free_A_hi, color=ORANGE, lw=1.6, alpha=0.5)
+        bx.plot(x, q.vs_free_A, "o", color=ORANGE, ms=6, mec="white", mew=0.6)
+    bx.axhline(0, color=MUTED, lw=1)
+    bx.set(xlim=(-0.6, 1.6), xticks=(0, 1), xticklabels=("noisy quotes", "clean quotes"), title="Cost of $A=0$, no drift (points)")
+    bx.grid(axis="x", visible=False)
+    fig.tight_layout()
+    save(fig, "drift")
+
+
 def sweep(run):
     """Overfitting and choice of the setting, on the validation path."""
     c, t = pd.read_csv(run.out / "sweep_curves.csv"), pd.read_csv(run.out / "sweep.csv")
@@ -281,7 +304,7 @@ def sweep(run):
         ax[0].plot(q.step, q.train, ":", color=col), ax[0].plot(q.step, q.val, "-", color=col, label=name)
     lo = c[c.step >= 1000][["train", "val"]].to_numpy()
     ax[0].set(title="Loss: validation (line), training (dots)", xlabel="step", ylim=(0.97 * lo.min(), 1.05 * lo.max()))
-    ax[0].legend()
+    ax[0].legend(loc="upper right")
     t = t.sort_values("crps_ratio", ascending=False)
     ax[1].plot(t.crps_ratio, range(len(t)), "o", color=BLUE, ms=6), ax[1].axvline(1, color=MUTED, lw=1)
     ax[1].set_yticks(range(len(t)), t.trial), ax[1].tick_params(axis="y", labelcolor=INK, length=0)
@@ -312,10 +335,8 @@ def tables(run):
     w, c, rows = hedging_rows(run), hedging_rows(run, "cumulative"), []
 
     def cell(t, col):
-        """Value, then the 95% interval (one run) or the range over the runs."""
-        x = t[col]
-        lo, hi = (x.min(), x.max()) if len(x) > 1 else (t[f"{col}_lo"].iloc[0], t[f"{col}_hi"].iloc[0])
-        return f"{x.mean():.2f} & {{\\scriptsize {lo:.1f} to {hi:.1f}}}"
+        """Mean over the runs, then the 95% interval. With several runs: from the lowest to the highest bound."""
+        return f"{t[col].mean():.2f} & {{\\scriptsize {t[f'{col}_lo'].min():.1f} to {t[f'{col}_hi'].max():.1f}}}"
 
     for f in ORDER:
         a, b = (t[(t.fam == f) & (t.option == "")] for t in (w, c))
@@ -348,7 +369,7 @@ def tables(run):
     print("saved tables")
 
 
-ALL = {f.__name__: f for f in (toy, for_slides, market, trajectory, rollout, law, arbitrage, hedging, reweighting, sweep, loss, tables)}
+ALL = {f.__name__: f for f in (toy, for_slides, market, trajectory, rollout, law, arbitrage, hedging, reweighting, drift, sweep, loss, tables)}
 
 
 def main():

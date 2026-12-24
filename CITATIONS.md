@@ -29,12 +29,12 @@ is simulated by `src/voldiff/bates.py`.
   Finance 30(2), 94-121. Source of the static arbitrage penalty, cited through Han et al.
 - M. Vuletić, R. Cont (2024). *VolGAN: a generative model for arbitrage-free implied volatility surfaces*.
   Applied Mathematical Finance 31(4), 203-238. We quote its published hedging results through Han et al.
-- R. Cont, M. Vuletić (2025). *Data-driven hedging with generative models*. SSRN 5282525
-  (cited by Han et al. as Annals of Operations Research). The article itself
+- R. Cont, M. Vuletić (2025). *Data-driven hedging with generative models*. Annals of Operations Research 366(1), 281-312
+  (online 2025, volume of 2026), doi 10.1007/s10479-025-06867-3. Preprint: SSRN 5282525. The article itself
   was not accessible. It is cited through its description by Han et al.
 
 - H. Cao, M. Chen, Y. Han, R. Xu (2026). *Diffusion models for adaptive sequential data generation*. arXiv:2606.06007.
-- Y. Han, M. Razaviyayn, R. Xu (2024). *Stochastic control for fine-tuning diffusion models*. arXiv:2412.18164.
+- Y. Han, M. Razaviyayn, R. Xu (2025). *Stochastic control for fine-tuning diffusion models: optimality, regularity, and convergence*. ICML. arXiv:2412.18164.
 - M. Davis, D. Hobson (2007). *The range of traded option prices*. Mathematical Finance 17(1), 1-14. Static arbitrage conditions.
 - P. Carr, D. Madan (1999). *Option valuation using the fast Fourier transform*. Journal of Computational Finance 2(4), 61-73.
 - M. Broadie, Ö. Kaya (2006). *Exact simulation of stochastic volatility and other affine jump diffusion processes*.

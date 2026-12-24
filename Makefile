@@ -5,7 +5,7 @@ CONFIG ?= configs/full.yaml
 SEEDS  ?= 0 1 2
 PY     := uv run python
 RUN    := $(PY) -m voldiff.pipeline
-FIGS   := for_slides market trajectory rollout law arbitrage hedging reweighting loss tables
+FIGS   := for_slides market trajectory rollout law arbitrage hedging reweighting drift loss tables
 
 # the main variant is written once, in the configuration. The levels version (base) always goes with it
 MAIN   := $(shell sed -n 's/^main: *//p' $(CONFIG))
@@ -59,6 +59,9 @@ evaluate:
 	$(RUN) table --config $(CONFIG)
 	$(PY) scripts/verdict.py --config $(CONFIG)
 	$(PY) scripts/checks.py --config $(CONFIG)
+	$(PY) scripts/drift.py run --config $(CONFIG)
+	$(PY) scripts/drift.py table --config $(CONFIG)
+	$(PY) scripts/report_numbers.py --config $(CONFIG)
 
 # --- figures and tables ---------------------------------------------------------------
 fig-toy:

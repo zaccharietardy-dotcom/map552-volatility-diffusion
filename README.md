@@ -25,7 +25,7 @@ make lint
 
 | Command | What it does | Time |
 |---|---|---|
-| `make fast` | the whole pipeline in small. It checks the code, its numbers have no meaning | about 5 min on a CPU |
+| `make fast` | the whole pipeline in small. It checks the code, its numbers have no meaning | about 7 min on a CPU (5 measured, plus 2 for the drift controls) |
 | `make full` | everything behind the report, from an empty folder | several hours, with a GPU |
 | `make figures` | every figure and table, from the saved results. The market figures also need `make data` (2 s) | 2 to 6 s per figure |
 | `make report`, `make slides` | the PDF files. A figure that does not exist yet is replaced by a red frame, without any error | under 1 min each |
@@ -46,7 +46,7 @@ delete `runs/full/`. Do it too after any change of the code, because saved scena
 |---|---|
 | `configs/fast.yaml`, `configs/full.yaml` | every setting and every seed |
 | `src/voldiff/` | market (`bates.py`, `surface.py`), model (`model.py`, `diffusion.py`), fine-tuning, hedging, statistics |
-| `scripts/` | known-score experiment, comparison of settings, verdict, figures |
+| `scripts/` | known-score experiment, comparison of settings, verdict, controls on the drift (`drift.py`), figures, list of the numbers quoted in the report (`report_numbers.py`) |
 | `runs/<name>/` | data, models and scenarios, not in git |
 | `results/<name>/` | the CSV files behind the figures. `results/full` and `results/toy` are in git |
 | `report/figures/`, `report/tables/` | written by `make figures` |

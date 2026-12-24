@@ -39,7 +39,7 @@ def lasso(x, y, w, prev, thresh, n_iter: int = 40000, tol: float = 1e-7, interce
     """min_{A, phi} sum_k w_k (y_k - A - phi.x_k)^2 + sum_i thresh_i |phi_i - prev_i|.
 
     With a free A only centred moves matter: a constant added to every price change cannot change phi.
-    A drift of the index is not exactly that, since option prices are curved, but the effect is small.
+    A drift of the index is not exactly that, since option prices are curved, so an effect remains (scripts/drift.py).
     intercept=False sets A = 0, and the criterion becomes variance plus squared mean.
 
     Batched coordinate descent. x: (B, N, d), y, w: (B, N), prev, thresh: (B, d).

@@ -11,10 +11,11 @@ import pandas as pd
 from scipy.optimize import linprog
 
 from voldiff.arbitrage import penalties
+from voldiff.bates import DT
 from voldiff.data import HISTORY, true_scenarios
-from voldiff.hedging import N_DAYS, Backtest
+from voldiff.hedging import N_DAYS, S0, Backtest
 from voldiff.pipeline import Run
-from voldiff.surface import exact_log_iv
+from voldiff.surface import bs_price, exact_log_iv
 
 
 def best_positive_weight(x):
@@ -66,13 +67,27 @@ def main():
     add(f"share of dates with an arbitrage among 100 true scenarios ({len(found)} dates)", np.mean(found))
 
     # 6. How concentrated are the errors?
-    for m in ("delta", "delta-vega", "pca-var", "oracle"):
+    for m in ("delta", "delta-vega", "historical", "pca-var", "oracle"):
         with np.load(run.dir / f"hedge_{m}.npz") as z:
             e = z["cumulative"]
         sq = (e**2).sum((1, 2))
         tail = e <= np.quantile(e, 0.01)
         add(f"share of the squared error in the worst episode, {m}", sq.max() / sq.sum())
         add(f"episodes in the worst 1 % of errors, {m}", tail.any((1, 2)).sum())
+
+    # 7. Section 5: a drift of one point of the index hardly moves the hedge ratio. Straddle m0 = 0.9, index as only
+    # hedge, two scenarios of -30 and +30 points, volatility 20 %, 20 days left tomorrow.
+    straddle = lambda s: s * sum(bs_price(0.9 * S0 / s, 20 * DT, 0.2, call) for call in (True, False))
+    for drift in (0, 1):
+        add(f"hedge ratio, two scenarios, drift of {drift} point", (straddle(S0 + 30 + drift) - straddle(S0 - 30 + drift)) / 60)
+
+    # 8. Average move of the index announced by the scenarios, per date, in points: mean absolute value over the dates
+    names = [f.stem.removeprefix("scen_").removesuffix("_0") for f in sorted(run.dir.glob("scen_*_0.npz"))]
+    for tag in ("oracle", "pca-var", "historical", *(t for t in names if "_ft-" not in t)):
+        d = np.arange(HISTORY, len(mk.ret) - 1, run.cfg["eval"]["law_every"])
+        ret = np.asarray(run.scenarios(tag, 0, mk)(d)[0])[:, : run.cfg["sample"]["n"]]
+        add(f"average index move of the scenarios (points), {tag}", np.abs(S0 * np.expm1(ret).mean(1)).mean())
+
     t = pd.DataFrame(rows)
     t.to_csv(run.out / "checks.csv", index=False, float_format="%.5g")
     print(t.to_string())

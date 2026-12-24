@@ -45,6 +45,11 @@ def main():
         add("law", f"{v}: worst of the three, each training", *ratio.loc[seeds(ratio.index, v)].max(axis=1))
     add("law", "Gaussian scenarios: distance / floor, " + ", ".join(LAW), *ratio.loc["pca-var"])
     add("law", "historical scenarios: distance / floor, " + ", ".join(LAW), *ratio.loc["historical"])
+    gap = pd.read_csv(run.out / "law.csv")
+    gap = gap[gap.feature == "atm_1m"].groupby("model").corr_ret_gap.mean()
+    for v in (main_, "base"):
+        add("law", f"{v}: gap of the correlation between return and volatility, each training", *gap[seeds(gap.index, v)])
+    add("law", "the same between two true samples, then Gaussian scenarios", gap["true-redraw"], gap["pca-var"])
     with np.load(run.out / f"rollout_{main_}_0.npz") as z:  # 8 starting days, the paths of one start are consecutive
         spread = []
         for r, x in ((z["ret"], z["log_iv"]), (z["true_ret"], z["true_log_iv"])):
@@ -79,6 +84,10 @@ def main():
                 add("extension", f"{m}: {name[3:]}: gap, lo, hi", q.value, q.lo, q.hi)
     for m in ("pca-var", "historical", "oracle"):
         add("extension", f"{m}: drift of the scenarios", hedge.loc[m, "drift"])
+
+    checks = pd.read_csv(run.out / "checks.csv")
+    for _, q in checks[checks.check.str.startswith("average index move")].iterrows():
+        add("extension", q.check, q.value)
 
     t = pd.DataFrame(rows)
     t.to_csv(run.out / "report_numbers.csv", index=False)

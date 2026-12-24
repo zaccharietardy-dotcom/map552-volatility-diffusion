@@ -27,6 +27,8 @@
 % \untilfinal: a warning that disappears by itself once `make figures` has drawn the final law figure.
 \newcommand{\blank}{\textcolor{red}{\textbf{[\,?\,]}}}
 \newcommand{\alt}[2]{\textcolor{red}{\textbf{[}#1 \textbf{/} #2\textbf{]}}}
+\newcommand{\altt}[3]{\textcolor{red}{\textbf{[}#1 \textbf{/} #2 \textbf{/} #3\textbf{]}}}
+\newcommand{\alttt}[4]{\textcolor{red}{\textbf{[}#1 \textbf{/} #2 \textbf{/} #3 \textbf{/} #4\textbf{]}}}
 \newcommand{\untilfinal}[1]{\IfFileExists{figures/law.pdf}{}{\textcolor{red}{\textbf{#1}}}}
 \newcommand{\resfig}[2]{\IfFileExists{figures/#1.pdf}{\includegraphics[width=#2]{#1.pdf}}{\fcolorbox{red}{white}{\parbox[c][2.2cm][c]{0.8\linewidth}{\centering\textcolor{red}{\textbf{Figure to come: \detokenize{#1}.pdf}}}}}}
 \newcommand{\restab}[1]{\IfFileExists{tables/#1.tex}{\resizebox{\linewidth}{!}{\input{tables/#1.tex}}}{\fcolorbox{red}{white}{\parbox[c][2.2cm][c]{0.8\linewidth}{\centering\textcolor{red}{\textbf{Table to come: \detokenize{#1}.tex}}}}}}
@@ -36,33 +38,38 @@
 \title[Diffusion Models for Volatility Surfaces]{Diffusion Models for Volatility Surfaces, Checked Against a Known Law}
 \subtitle{MAP552 project 3b, based on Han, Zhang, Torres, Acero and Xu (2026)}
 
+% shorter white space around the headings, the text must fit in 5 pages
+\titlespacing*{\section}{0pt}{0.9em}{0.5em}
+\titlespacing*{\subsection}{0pt}{0.7em}{0.3em}
+\titlespacing*{\paragraph}{0pt}{0.55em}{0.8em}
+
 \begin{document}
 \maketitle
 \pagenumbering{arabic}
 
 \begin{abstract}
 We rebuild the diffusion model of Han et al.\ (2026) for implied-volatility surfaces on a simulated market whose law of tomorrow is known. We measure the distance to this law, the static arbitrage of the scenarios
-and the loss of the hedges they produce. On our validation path a version that generates the level of the surface, as in the paper but with our noise schedule and network output, does worse than Gaussian scenarios. A version that generates its daily change does
-almost as well. On the test paths its distance to the true law is \blank{} times the distance between two samples of this law. Fine-tuning lowers the arbitrage penalty by \blank\,\%. The hedging loss is \blank{} points, against $3.67$ for Gaussian scenarios and $2.95$ for the true law.
-A free constant in the hedging regression already absorbs most of a spurious drift.
+and the loss of the hedges they produce. On our validation path a network that generates the level of the surface forecasts worse than simple Gaussian scenarios. A network that generates its daily change is close to them, not better. On the test paths its distance to the true law is \blank{} times the distance between two samples of this law. Fine-tuning lowers the arbitrage penalty by \blank\,\%. The hedging loss is \blank{} points, against $3.67$ for Gaussian scenarios and $2.95$ for the true law.
+The free constant of the hedging regression absorbs the error of today's quotes, but a strong spurious drift of the index still adds up to $0.85$ point. Reweighting the scenarios takes back $0.45$.
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
 To hedge an option book, one needs a law for tomorrow: how will the index and the whole implied-volatility surface move together, given
 what was seen so far? Han et al.~\cite{han2026} learn this conditional law with a diffusion model, draw scenarios from it, then choose the hedge
-that works best on them. On S\&P~500 options they report smaller tail losses than delta and delta-vega hedges, and than the published results of VolGAN~\cite{volgan} over the full period.
+that works best on them. On S\&P~500 options they report smaller tail losses than delta and delta-vega hedges, and than the published results of VolGAN~\cite{volgan,cont2025} over the full period.
 On real data, however, the true law of tomorrow is unknown: one cannot tell whether the model has learned it, nor whether a better law means a better hedge.
-We rebuild the method on a synthetic market where this law is known, then ask three questions. Is the conditional law recovered? How far is the
-hedge from the one computed with the true law? What does a spurious one-day drift of the scenarios change, a direction left open by the authors?
+We rebuild the method on a synthetic market where this law is known and ask three questions. Is the conditional law recovered? How far is the
+hedge from the one computed with the true law? What does a spurious one-day drift of the scenarios change? This last question is a first step towards the dynamic no-arbitrage constraints that the authors leave open.
+We do not reproduce VolGAN, nor the separate table of the paper for strikes near the money.
 
 \section{Model and key derivations}\label{sec:model}
-Step-by-step proofs for the diffusion and the reweighting are in a separate supplement (\code{report/supplement.pdf}).
+Step-by-step proofs are in a supplement (\code{report/supplement.pdf}).
 
 \paragraph{State.} A day is described by its log-return and its log implied volatilities on a grid of $11$ moneyness levels ($0.6$ to $1.4$) and $9$ maturities
 (one day to one year). As in the paper the return is repeated on the $99$ grid points, so $Z_0\in\mathbb R^{198}$. The goal is the law of tomorrow's $Z_0$ given the history $c$ of the
-last $21$ days. \emph{Hypotheses:} the last $21$ days carry the useful information, the law does not change between training and test, the grid is always fully quoted.
+last $21$ days. Each coordinate is standardised with its training mean and standard deviation. \emph{Hypotheses:} the last $21$ days carry the useful information, the law does not change between training and test, the grid is always fully quoted.
 
-\paragraph{Noising.} The model is a sequential version~\cite{cao2026} of score-based diffusion~\cite{song2021}. An Ornstein--Uhlenbeck process turns data into noise:
+\paragraph{Noising.} The model of the paper, AD-Seq-Vol, learns the law of tomorrow given the past~\cite{cao2026} with a score-based diffusion~\cite{song2021}. To go further ahead, the generated day is added to the past and the model is applied again. An Ornstein--Uhlenbeck process turns data into noise:
 \begin{equation}\label{eq:ou}
 dZ_u=-\tfrac12g(u)Z_u\,du+\sqrt{g(u)}\,dW_u\ \Longrightarrow\
 Z_u=\alpha_uZ_0+\beta_u\varepsilon,\quad \varepsilon\sim N(0,I),\quad \alpha_u=e^{-\frac12\int_0^ug},\quad \alpha_u^2+\beta_u^2=1 .
@@ -75,131 +82,132 @@ $\partial_uq=-\nabla\!\cdot\bigl(\gamma[\frac12z+\nabla\log q]q\bigr)+\frac\gamm
 \begin{equation}\label{eq:reverse}
 d\bar Z_u=g(T-u)\bigl[\tfrac12\bar Z_u+\nabla\log p_{T-u}(\bar Z_u)\bigr]du+\sqrt{g(T-u)}\,d\bar W_u .
 \end{equation}
-Started from $p_T$, this process has law $p_0$ at the end (Anderson~\cite{anderson1982} proves equality for whole paths). In practice it starts from $N(0,I)$, very close to $p_T$. Sampling only requires the score $\nabla\log p_u$.
+Started from $p_T$, this process has law $p_0$ at the end (Anderson~\cite{anderson1982} proves equality for whole paths). In practice it starts from $N(0,I)$, very close to $p_T$. Only the score $\nabla\log p_u$ is unknown.
 
-\paragraph{Learning the score.} Since $p_u=\int p_{u|0}(\cdot|z_0)p_0(z_0)dz_0$, for every $s$
+\paragraph{Learning the score.} Let $p_{u|0}$ be the density of $Z_u$ given $Z_0$. Since $p_u(z)=\mathbb E[p_{u|0}(z|Z_0)]$, for every vector field $h$
 \[
-\mathbb E[s(Z_u)\!\cdot\!\nabla\log p_u(Z_u)]=\int\! s\cdot\nabla p_u=\mathbb E[s(Z_u)\!\cdot\!\nabla\log p_{u|0}(Z_u|Z_0)] .
+\mathbb E[h(Z_u)\!\cdot\!\nabla\log p_u(Z_u)]=\int\! h\cdot\nabla p_u=\mathbb E[h(Z_u)\!\cdot\!\nabla\log p_{u|0}(Z_u|Z_0)] .
 \]
 Expanding the squares, regression on the unknown score and regression on the known target $\nabla\log p_{u|0}=(\alpha_uZ_0-Z_u)/\beta_u^2=-\varepsilon/\beta_u$ differ by a
-constant~\cite{vincent2011}. With weight $\beta_u^2$, absent from the paper's equation but used in the authors' code, the minimiser is unchanged and the loss is $\mathbb E|\hat\varepsilon-\varepsilon|^2$, the usual noise-prediction loss~\cite{ho2020}. The network may output $Z_0$ or
+constant~\cite{vincent2011}. With weight $\beta_u^2$, absent from the paper's equation but used in the authors' code, the minimiser is unchanged and the loss is $\mathbb E|\hat\varepsilon-\varepsilon|^2$, the usual noise-prediction loss~\cite{ho2020}. The network can output $Z_0$ or
 $v=\alpha_u\varepsilon-\beta_uZ_0$~\cite{salimans2022} instead, because
 \begin{equation}\label{eq:param}
 \hat\varepsilon-\varepsilon=-\tfrac{\alpha_u}{\beta_u}(\hat Z_0-Z_0)=\alpha_u(\hat v-v) .
 \end{equation}
 The loss is the same but not its difficulty. At our smallest noise level $\beta=0.016$, an error of $0.01$ on $Z_0$ becomes $0.63$ on the noise. We therefore output $v$. The authors' code outputs $Z_0$ with a
-cosine schedule~\cite{nichol2021} whose offset is $10$ instead of $0.008$. Its smallest $\beta$ is about $0.1$.
+cosine schedule~\cite{nichol2021} whose offset $s$ is $10$ instead of $0.008$. Its smallest $\beta$ is about $0.1$.
 
-\paragraph{Network.} Each past day is one token of a causal Transformer (width $256$, $8$ layers, $4$ heads, the size found in the authors' code). The candidate for tomorrow is a last
-token, which attends to the past and to itself. The past is encoded once for all scenarios and all $200$ denoising steps.
+\paragraph{Network.} Each past day is one token of a causal Transformer (width $256$, $8$ layers, $4$ heads, the size found in the authors' code). The noisy version of tomorrow is one more
+token, which sees the past and itself. There are $200$ denoising steps.
 
-\paragraph{Fine-tuning.} On one date, call prices must increase with maturity, decrease with strike and be convex in strike~\cite{davishobson}. The penalty $L=\ell_1+\ell_2+\ell_3$, which the authors
-take from~\cite{cont2023}, sums the violations over the grid. The fine-tuned model of the paper, AD-Seq-Vol-FT, trades $\mathbb E\,L$ against a KL penalty of strength $0.1$ over low-rank updates of the weights~\cite{han2024,hu2022}. The noisy steps of both reverse chains
-are Gaussian with equal variance $\sigma_k^2$, hence $\mathrm{KL}=\sum_k\mathbb E|\mu_k^\theta-\mu_k^{\text{pre}}|^2/(2\sigma_k^2)$ by the chain rule. We apply the strength $0.1$ to this KL \emph{per coordinate}, i.e.\ divided
-by $198$. The last denoising step is deterministic. It is not penalised, so the KL controls the law of the last noisy state ($\beta=0.016$). The authors' code penalises the unweighted gap between noise predictions: the two strengths are not comparable. We fine-tune for $200$ steps of $32$ histories, about $1.4$ passes over the data, against $200$ epochs in the paper.
+\paragraph{Fine-tuning.} On one date, call prices must not decrease with maturity, not increase with strike, and be convex in strike~\cite{davishobson}. Let $C_{ij}$ be the call price divided by the index at moneyness $m_i$ and maturity $\tau_j$, and $D_{ij}=\frac{C_{i+1,j}-C_{ij}}{m_{i+1}-m_i}$. The authors
+take from~\cite{cont2023} the penalty
+\[
+L=\ell_1+\ell_2+\ell_3=\textstyle\sum_{i,j}\tau_j\frac{(C_{ij}-C_{i,j+1})^+}{\tau_{j+1}-\tau_j}+\sum_{i,j}(D_{ij})^++\sum_{i,j}(D_{i-1,j}-D_{ij})^+ .
+\]
+Their fine-tuned model, AD-Seq-Vol-FT, trades $\mathbb E\,L$ against a KL penalty of strength $0.1$ over low-rank updates of the weights~\cite{han2024,hu2022}. The noisy steps of both reverse chains
+are Gaussian with means $\mu_k^\theta$ and $\mu_k^{\text{pre}}$ and the same variance $\sigma_k^2$, hence $\mathrm{KL}=\sum_k\mathbb E|\mu_k^\theta-\mu_k^{\text{pre}}|^2/(2\sigma_k^2)$ by the chain rule. We apply the strength $0.1$ to this KL \emph{per coordinate}, i.e.\ divided
+by $198$. The authors' code penalises another quantity (see the supplement), so the two strengths are not comparable. We fine-tune for $200$ steps of $32$ histories, about $1.4$ passes over the data, against $200$ epochs in the paper.
 
-\paragraph{Hedging.} Given $N=100$ scenarios of the change $\Delta V$ of the target and $\Delta H^i$ of eight instruments, the hedge used by Han et al., after~\cite{cont2025}, solves
+\paragraph{Hedging.} The target is a straddle, i.e.\ a call and a put of strike $m_0S$, with $m_0\in\{0.75,0.8,0.9,1.1,1.2,1.25\}$, never at the current price. It expires after $21$ days and is hedged every day: this is one \emph{episode}. The eight instruments are the index and seven options of strikes $0.9$ to $1.1$ times $S$, without those of the target. Given $N=100$ scenarios of the change $\Delta V$ of the target and $\Delta H^i$ of the instruments, the hedge used by Han et al., after~\cite{cont2025}, solves
 \begin{equation}\label{eq:lasso}
 \min_{A,\varphi}\ \tfrac1N\textstyle\sum_{k}\bigl(\Delta V^{(k)}-A-\sum_i\varphi^i\Delta H^{i,(k)}\bigr)^2
-+\alpha g_0\sum_ic^i\,\bigl|\varphi^i-\varphi^i_{\text{previous}}\bigr| ,
++\alpha g_0\sum_ic^i\,\bigl|\varphi^i-\varphi^i_{t-1}\bigr| ,
 \end{equation}
-a LASSO~\cite{tibshirani} where $c^i$ is half the bid-ask spread and $g_0$ the initial value of the target. A position is left unchanged when trading it does not pay for its cost. The
-number $\alpha$ is chosen on the first day by a score of Akaike type~\cite{akaike}, computed on $100$ further scenarios as in the authors' code. Trading the index is free. An option that belongs to the target is never used to hedge it, so seven instruments remain when $m_0=0.9$ or $1.1$.
+a LASSO~\cite{tibshirani} where $c^i$ is half the bid-ask spread ($0.05$ point plus $0.5\,\%$ of the price) and $g_0$ the initial value of the target. The
+number $\alpha$ is chosen on the first day by a score of Akaike type~\cite{akaike}, computed on $100$ further scenarios as in the authors' code. Trading the index is free. We pool $280$ episodes. Gains use exact prices. Hedges computed from scenarios see noisy quotes, while delta and delta-vega use exact volatilities, which favours them.
 
 \section{A market whose law is known}\label{sec:market}
 We simulate a Bates model~\cite{bates1996}, i.e.\ Heston's~\cite{heston} stochastic variance plus jumps:
 \[
-\tfrac{dS_t}{S_{t-}}=\sqrt{V_t}\,dB_t+(e^J-1)\,dN_t-\lambda\,\mathbb E[e^J-1]\,dt,\qquad
-dV_t=\kappa(\theta-V_t)\,dt+\xi\sqrt{V_t}\,dB'_t ,
+\tfrac{dS_t}{S_{t-}}=\sqrt{v_t}\,dB_t+(e^J-1)\,dP_t-\nu\,\mathbb E[e^J-1]\,dt,\qquad
+dv_t=\kappa(\bar v-v_t)\,dt+\xi\sqrt{v_t}\,dB'_t ,
 \]
-$\kappa=5$, $\theta=0.03$, $\xi=0.33$, correlation $-0.7$, $\lambda=0.5$ jumps per year of size $J\sim N(-0.08,0.08^2)$. Rates are zero and the real-world and pricing
+$\kappa=5$, $\bar v=0.03$, $\xi=0.33$, correlation $-0.7$, $\nu=0.5$ jumps per year of size $J\sim N(-0.08,0.08^2)$. Rates are zero and the real-world and pricing
 measures coincide, so every price is a martingale. Prices come from a damped Fourier integral~\cite{carrmadan}, the variance from its exact transition~\cite{broadiekaya}. Without jumps, $11$ to $19$ of
-the $99$ volatilities cannot be computed (variance between its $1\,\%$ and $99\,\%$ quantiles). The true surface depends only on $V_t$, so tomorrow's law can be sampled at will (up to a quadrature of the variance over the day). This law knows $V_t$, while the model
-only sees noisy surfaces. The gap is small: one surface locates $\ln V_t$ to about $0.01$, against a daily move of $0.16$. A $2\,\%$ quote noise is added to
-each volatility: without it no surface violates $L$ and fine-tuning would have nothing to correct. We use $4\,600$ days for training, $600$ for validation, five test paths of $1\,200$ days.
+the $99$ volatilities cannot be computed, since the option price falls below rounding error (variance between its $1\,\%$ and $99\,\%$ quantiles). The true surface depends only on $v_t$, so tomorrow's law can be sampled at will (up to a quadrature of the variance over the day). This law knows $v_t$, while the model
+only sees noisy surfaces. The gap is small: one surface locates $\ln v_t$ to about $0.01$, against a daily move of $0.16$. Each volatility is multiplied by an independent log-normal error of $2\,\%$:
+without it no surface has $L>0$ and fine-tuning would have nothing to correct. We use $4\,600$ days for training, $600$ for validation, five test paths of $1\,200$ days.
 \emph{Validation checks:} Fourier against Monte Carlo, Black--Scholes limit, martingale property, no violation on clean surfaces, all run as unit tests.
 
 \section{Reproduction}\label{sec:repro}
 \subsection{A score known in closed form}\label{sec:known}
-We first test the loss and the sampler where the answer is explicit. The past is a scalar autoregressive path with last value $c$. Tomorrow follows $\frac12N(\frac c2-1,0.3^2)+\frac12N(\frac c2+1,0.3^2)$, so the score
+We first test the loss and the sampler where the answer is explicit. The past is a scalar autoregressive path with last value $y$. Tomorrow follows $\frac12N(\frac y2-1,0.3^2)+\frac12N(\frac y2+1,0.3^2)$, so the score
 of every noised law is a formula. With the output $v$, the relative error of the learned score is $7\,\%$ at $\beta=0.10$ and at most $5.5\,\%$ above. It grows below, to $24\,\%$ at $\beta=0.034$ and more than $100\,\%$ at the last
-level. The sampled law is nevertheless right (\figref{fig:toy}): its Wasserstein distance to the truth is $0.050$, against $0.047$ between two samples of the truth. With the same effort, the output $Z_0$ gives $0.154$ for $s=0.008$ and $0.063$
+level. The sampled law is nevertheless correct up to sampling noise (\figref{fig:toy}): its Wasserstein distance to the truth is $0.050$, against $0.047$ between two samples of the truth (one training). With the same effort, the output $Z_0$ gives $0.154$ for $s=0.008$ and $0.063$
 for $s=10$. This suggests why the authors combine a large offset with the output $Z_0$.
 \subsection{Levels or moves, training length, overfitting}\label{sec:overfit}
-The paper generates tomorrow's surface. One can also generate its change since today, a function of the same past, hence the same conditional law. We compared seven settings, each trained once, on the validation path only. The score is the
-CRPS against the realised next day (mean distance of the scenarios to the outcome minus half their mean mutual distance), averaged over the return, the one-month at-the-money volatility and the one-month skew, each divided by the CRPS of Gaussian scenarios:
-a principal component analysis with $5$ factors and a vector autoregression. The rule was written before the first of these seven trainings: the lowest score wins, scores within $0.01$ of it are ties, the first in our list wins a tie.
+The paper generates tomorrow's surface (\emph{levels}). One can also generate its change since today (\emph{moves}). Today's surface is known, so one law gives the other. The authors' code uses levels with output $Z_0$ and $s=10$. We did not train this pair on surfaces: all our networks output $v$, with $s=0.008$ except the row ``Levels, $s=10$''. Their scores therefore do not judge the paper. We compared seven settings, each trained once, on the validation path only. The score is the
+CRPS against the realised next day (mean distance of the scenarios to the outcome minus half their mean mutual distance), averaged over the return, the one-month at-the-money volatility and the one-month skew (log-volatility at moneyness $0.9$ minus $1.1$), each divided by the CRPS of Gaussian scenarios:
+a principal component analysis with $5$ factors and a vector autoregression. The rule was written before these trainings: the lowest score wins, scores within $0.01$ of it are ties, the first in our list wins a tie.
 
-\figref{fig:sweep} gives the scores. All are above $1$: \emph{on validation, no diffusion model has a better mean score than the Gaussian scenarios.} The four settings that generate levels score $1.21$ to $1.40$, the three that generate moves $1.01$ to $1.03$. At dropout $0.1$ most of the gap comes from the
-volatility ($1.45$ against $0.95$). Our reading is that a network of levels must first reproduce today's surface, which it sees through quote noise, before it can predict a small move. The rule retains moves with dropout $0.1$. The best
-version with levels (dropout $0.1$) is reported next to it. In the one run allowed $18\,000$ steps (levels), the validation loss is lowest at step $4\,500$, then rises while the training loss keeps falling: the network overfits. We therefore keep $6\,000$ steps and the best weights.
-Differences between neighbouring settings are too small to be ranked with one training each.
+\figref{fig:sweep} gives the scores. All are above $1$: \emph{on validation, no diffusion model has a better mean score than the Gaussian scenarios.} The four settings that generate levels score $1.21$ to $1.40$, the three that generate moves $1.01$ to $1.03$. The rule retains moves with dropout $0.1$. The best
+version with levels is reported next to it.
+
+We train with AdamW, learning rate $3\cdot10^{-4}$ and batches of $256$ windows for $6\,000$ steps, about $335$ passes over the data against $1\,000$ in the paper. In the one run allowed $18\,000$ steps (levels), the validation loss is lowest at step $4\,500$, then rises while the training loss keeps falling: this network overfits. We always keep the weights with the lowest validation loss.
 \subsection{Is the conditional law recovered?}\label{sec:law}
 For each date we draw $200$ scenarios and compare their law with $200$ draws of the true one, by the Wasserstein-1 distance in units of the true standard deviation. Two samples of the truth already differ: this is the floor. The law
 is called \emph{recovered} if the distance is at most $1.5$ times the floor on the return, the one-month volatility and the one-month skew, for the three trainings. \figref{fig:law} shows the ratios.
-For the model of moves the ratio on the worst of the three features is \blank, \blank{} and \blank{} for the three trainings. The law is therefore \alt{recovered on these features}{not recovered, the feature that fails being [?]}. It is \alt{closer to the truth than}{not closer on every feature than}
-Gaussian scenarios, whose worst ratio is \blank. For the version with levels the three ratios are \blank, \blank{} and \blank. Twenty days ahead, the standard deviation of the one-month volatility is \blank{} times the true one.
+For the model of moves the ratio on the worst of the three features is \blank, \blank{} and \blank{} for the three trainings. These three laws are therefore \altt{recovered}{not recovered: [?] fails}{not shown to be recovered: the answer depends on the training}. The worst ratio of Gaussian scenarios is \blank. For the version with levels the three ratios are \blank, \blank{} and \blank. Three separate laws do not test the joint law. The correlation between return and volatility differs from the true one by \blank{} on average, against \blank{} for a second sample of the truth. Twenty days ahead, the standard deviation of the one-month volatility is \blank{} times the true one (one training).
 \subsection{Static arbitrage and fine-tuning}\label{sec:static}
-On the clean training surfaces $L$ is zero. With quote noise, $24\,\%$ of the training surfaces violate the butterfly condition by more than $10^{-4}$. The violations in the data thus come from the noise we added. This
-experiment tests whether fine-tuning removes such noise, not whether it repairs a real market. We say that it \emph{works} if the mean of $L$ and the frequency of butterfly violations both fall by half, without a growth of more than $10\,\%$ of any of the three distances above.
+On clean training surfaces $L=0$. With quote noise, $24\,\%$ of the training surfaces violate the butterfly condition by more than $10^{-4}$. We thus test whether fine-tuning removes this noise, not whether it repairs a real market. We say that it \emph{works} if the mean of $L$ and the frequency of butterfly violations both fall by half, without a growth of more than $10\,\%$ of any of the three distances above.
 Over the three trainings the mean of $L$ falls by \blank{} to \blank\,\% and the frequency of butterfly violations by \blank{} to \blank\,\% (\figref{fig:arbitrage}). The largest growth of a distance is \blank\,\%. By our rule, fine-tuning \alt{works}{does not work, the condition that fails being [?]}.
 
-The authors' code seems to compute $L$ on standardised surfaces, where the inequalities no longer mean the absence of arbitrage. We also trained this version: on real volatilities its mean penalty changes by \blank\,\%, against \blank\,\% with the reward on real surfaces.
+The authors' code seems to compute $L$ on standardised surfaces, where it no longer measures arbitrage. With this reward the mean penalty on real volatilities changes by \blank\,\%, against \blank\,\% with ours.
 \subsection{Hedging}\label{sec:hedging}
-The article defines a one-day error without costs. The authors' code computes the error accumulated since the start of the episode, with costs added, and reads one tail only: the target is worth less than the
-hedge. In that tail, higher costs \emph{reduce} the VaR. Our main measure is the loss on the worse side, i.e.\ the absolute cumulative error before costs plus the costs paid,
-read at its $95\,\%$ quantile. \tabref{tab:hedging} gives this loss and the VaR of the code, the daily error is in the repository. This rule was written on 23 December 2026 (\code{PROTOCOL.md}), when the results of the reference methods were known and before any evaluation of the final diffusion models.
+The article defines a one-day error without costs, $\varepsilon_t=\Delta V_t-A_t-\sum_i\varphi^i_t\Delta H^i_t$. The authors' code computes the error accumulated since the start of the episode, without $A$ and with costs added. It reads one tail only: the target is worth less than the
+hedge. In that tail, higher costs \emph{reduce} the VaR (minus the quantile). Our main measure is the loss on the worse side, i.e.\ the absolute cumulative error before costs, without $A$, plus the costs paid,
+read at its $95\,\%$ quantile over all days and strikes. \tabref{tab:hedging} gives this loss and the VaR of the code, the daily error is in the repository. This rule was written on 23 December 2026 (\code{PROTOCOL.md}), when the results of the reference methods were known and before any evaluation of the final diffusion models.
 
 
-\noindent\emph{Reference methods.} The loss is $5.03$ points for delta-vega and $3.67$ for Gaussian scenarios, a gain of $1.36$ ($95\,\%$ interval $[0.92,1.90]$). Historical scenarios, i.e.\ today's surface plus a past one-day move drawn at random, already give $1.08$ of these $1.36$ points
-without a learned law. The true law reaches $2.95$. The room left for a better generator is $0.72$ point $[0.50,0.99]$. The loss of the true law is not a lower bound, since the hedge minimises a one-day variance, not this loss.
+\noindent\emph{Reference methods.} Delta-vega loses $5.03$ points, Gaussian scenarios $3.67$, a gain of $1.36$ ($95\,\%$ interval $[0.92,1.90]$). Historical scenarios (today's surface plus a past one-day move) already give $1.08$ of these $1.36$ points. The true law reaches $2.95$, which is $0.72$ point less than Gaussian scenarios $[0.50,0.99]$. It is not a lower bound, since the hedge minimises a one-day variance, not this loss. At the $99\,\%$ quantile the order changes: $10.24$ for Gaussian scenarios, $11.19$ for the true law, with wide intervals. Our conclusions concern the $95\,\%$ quantile only.
 
-\noindent\emph{Diffusion models.} We call the model \emph{useful} if it beats both the Gaussian and the historical scenarios, for the three trainings, at the level $98.3\,\%$. The model of moves loses \blank{} points on average over the three trainings. The gap is \blank{} $[\blank,\blank]$ to Gaussian scenarios and \blank{} $[\blank,\blank]$ to historical ones, for the training that is least favourable to it. The model is therefore
-\alt{useful in this market}{not shown to be useful in this market}. The gap to delta-vega is \blank{} $[\blank,\blank]$. The gap to the true law is \blank{} $[\blank,\blank]$. The version with levels loses \blank{} points.
-One episode, with a one-day log-return of $-0.30$, carries $86$ to $91\,\%$ of the squared error of the hedged reference methods. We therefore do not rank methods by standard deviation.
+\noindent\emph{Diffusion models.} We call the model \emph{useful} if it beats both the Gaussian and the historical scenarios, for the three trainings, at the level $98.3\,\%$ ($95\,\%$ shared between three comparisons). The model of moves loses \blank{} points on average over the three trainings. The gap is \blank{} $[\blank,\blank]$ to Gaussian scenarios and \blank{} $[\blank,\blank]$ to historical ones, for the training that is least favourable to it. The model is therefore
+\alttt{useful in this market}{worse than the simple scenarios}{not shown to be useful: an interval contains zero}{not shown to be useful: the answer depends on the training} (\figref{fig:hedging}). The gap to delta-vega is \blank{} $[\blank,\blank]$. The gap to the true law is \blank{} $[\blank,\blank]$.
+One episode, which contains a one-day log-return of $-0.30$, carries $86$ to $91\,\%$ of the squared error of the hedged reference methods, so we do not rank by standard deviation.
 
 \section{Extension: a spurious drift}\label{sec:dynamic}
-$L$ judges each surface alone. Nothing prevents the scenarios from announcing an average gain on a traded option while rates are zero. What does it change for the hedge? In \eqref{eq:lasso} the
+$L$ judges each surface alone. Nothing prevents the scenarios from announcing an average gain on a traded option while rates are zero. In \eqref{eq:lasso} the
 optimal intercept is $A=\bar{\Delta V}-\varphi\cdot\bar{\Delta H}$. Substituting it leaves $\mathrm{Var}(\Delta V-\varphi\cdot\Delta H)$ plus costs: \emph{the hedge $\varphi$ only sees centred moves}. A constant
-added to the price changes is absorbed by $A$, which no portfolio can earn. A drift of the index is nearly of this kind: option prices are curved, so a gamma effect remains. For the straddle $m_0=0.9$ and index moves of $\pm30$, a drift of
-one point changes $\varphi$ from $0.941$ to $0.942$. With $A=0$ the criterion becomes variance plus squared mean, and the hedge does bet on the drift.
+added to the price changes is absorbed by $A$. With $A=0$ the criterion becomes variance plus squared mean, and the hedge bets on the drift. A drift of the \emph{index} is not a constant for the options, whose prices are curved: a gamma effect remains, even with a free $A$.
 
-We therefore keep the trained model, reweight its scenarios, and compare the hedges with and without $A$. With $x_k$ the price changes of the eight instruments in scenario $k$, each divided by its standard deviation,
+We keep the trained model, reweight its scenarios, and compare the hedges with and without $A$. With $x_k$ the price changes of the eight instruments in scenario $k$, each divided by its standard deviation,
 \begin{equation}\label{eq:rw}
-\min_{w}\ \mathrm{KL}\bigl(w\,\|\,\tfrac1N\bigr)+\sum_i\frac{m_i(w)^2}{2\eta_i},\quad m(w)=\sum_kw_kx_k ,\qquad\text{solved by } w_k\propto e^{\lambda\cdot x_k} .
+\min_{w}\ \mathrm{KL}\bigl(w\,\|\,\tfrac1N\bigr)+\sum_i\frac{m_i(w)^2}{2\eta_i},\quad m(w)=\sum_kw_kx_k ,\qquad\text{solved by } w^\lambda_k\propto e^{\lambda\cdot x_k} .
 \end{equation}
-\emph{Proof.} Let $\Lambda(\lambda)=\log\frac1N\sum_ke^{\lambda\cdot x_k}$. For all $w,\lambda$: $\mathrm{KL}(w\|\frac1N)\ge\lambda\cdot m-\Lambda(\lambda)$ (a KL is non-negative) and
-$\frac{m_i^2}{2\eta_i}\ge-\lambda_im_i-\frac{\eta_i\lambda_i^2}2$ (a square is non-negative). The objective is thus at least $-F(\lambda)$ with $F=\Lambda+\frac12\sum_i\eta_i\lambda_i^2$. At the
-minimiser of $F$, strictly convex and coercive, $m+\eta\lambda=0$ and both are equalities. $\square$
+\emph{Proof.} Let $\Lambda(\lambda)=\log\frac1N\sum_ke^{\lambda\cdot x_k}$. For all $w,\lambda$: $\mathrm{KL}(w\|\frac1N)-\lambda\cdot m+\Lambda(\lambda)=\mathrm{KL}(w\|w^\lambda)\ge0$ and
+$\frac{m_i^2}{2\eta_i}\ge-\lambda_im_i-\frac{\eta_i\lambda_i^2}2$ (a square). The objective is thus at least $-F(\lambda)$ with $F=\Lambda+\frac12\sum_i\eta_i\lambda_i^2$. At the
+minimiser of $F$, strictly convex and coercive, $w=w^\lambda$ gives $m+\eta\lambda=0$ and both are equalities. $\square$
 
-This is weighted Monte Carlo~\cite{avellaneda2001}, here applied to one-day changes rather than to the calibration of prices. It reduces the drift to $m=-\eta\lambda$. It does not remove an arbitrage:
-positive weights do not change which scenarios are possible. Strictly positive weights with $m(w)=0$ exist exactly when the scenarios contain no one-period arbitrage (fundamental theorem on a finite set), and
-$100$ scenarios of eight nearly redundant instruments contain one on $84\,\%$ of $112$ dates, even under the true law. This is why a tolerance is needed. We take $\eta_i=0.05+(\text{quote error of instrument }i)^2$, in the same units.
-This quote error is an upper bound, since interpolation averages several quotes.
+This is weighted Monte Carlo~\cite{avellaneda2001}, applied to one-day changes rather than to calibration. It leaves a drift $m=-\eta\lambda$. It does not remove an arbitrage:
+positive weights do not change which scenarios are possible. Strictly positive weights with $m(w)=0$ exist exactly when the scenarios contain no one-period arbitrage (fundamental theorem on a finite set). The theorem asks for \emph{some} equivalent law without drift, not for the law of the scenarios itself.
+On $84\,\%$ of $112$ dates, $100$ scenarios of the true law, priced from noisy quotes, contain an arbitrage between the eight nearly redundant instruments. This is why a tolerance is needed. We take $\eta_i=0.05+(\text{quote error of instrument }i)^2$, in the same units.
 
-\noindent\emph{Reference methods.} Without $A$ the loss grows by $0.46$ point $[0.28,0.63]$ with Gaussian scenarios and by $0.56$ $[0.42,0.76]$ with the true law, although the latter has no drift. A possible reason is that a mean over $100$ draws is not zero.
-The constant of the regression is therefore useful in itself. With $A=0$ no gain from the reweighting is shown: $-0.06$ $[-0.21,0.10]$ and $-0.12$ $[-0.28,0.00]$. With a free $A$ it changes the loss by $-0.02$ $[-0.16,0.12]$ for Gaussian scenarios and $-0.12$ $[-0.23,-0.01]$ for the true law.
+\noindent\emph{Two controls with the true law} (\figref{fig:drift}). Their rules were fixed before running them (\code{PROTOCOL.md}, change 16).
+(i) Without $A$ the loss grows by $0.56$ point $[0.42,0.76]$, although exact prices have no drift. But the scenario changes start from today's noisy quotes. A quote that is too high is expected to fall in all scenarios, a constant that only $A$ can absorb. With clean quotes the cost is $-0.04$ $[-0.14,0.02]$: the quote noise is the main reason.
+(ii) We add a known drift to the index in every scenario. With a free $A$ the loss does not visibly change at $0.25$ daily standard deviation ($+0.01$ $[-0.11,0.13]$), then grows by $0.24$ $[0.10,0.41]$ at $0.5$ and by $0.85$ $[0.62,1.19]$ at $1$. The constant alone is thus not enough. Reweighting lowers the loss by $0.26$ $[0.07,0.43]$ at $0.5$ and by $0.45$ $[0.19,0.80]$ at $1$.
+Without added drift, its gain is small with the true law ($0.12$ $[0.01,0.23]$) and not shown with Gaussian scenarios ($0.02$ $[-0.12,0.16]$).
 
-\noindent\emph{Diffusion models.} Their scenarios announce an average move of the index of \blank{} points per day, against \blank{} for the true law. Removing $A$ costs \blank{} to \blank{} points over the three trainings. The reweighting changes the loss by \blank{} to \blank{} points with $A=0$ and by \blank{} to \blank{} with a free $A$ (\figref{fig:reweighting}).
-A gain is \alt{shown}{not shown} with $A=0$ and \alt{shown}{not shown} with a free $A$.
+\noindent\emph{Diffusion models.} On a given date the mean move of the index over their scenarios is \blank{} points in absolute value, against \blank{} for the true law ($100$ draws in both cases). Removing $A$ costs \blank{} to \blank{} points over the three trainings. The reweighting changes the loss by \blank{} to \blank{} points with $A=0$ and by \blank{} to \blank{} with a free $A$ (\figref{fig:reweighting}).
+A gain is \altt{shown}{not shown}{shown for some trainings only} with $A=0$ and \altt{shown}{not shown}{shown for some trainings only} with a free $A$.
 
 \section{Discussion}\label{sec:discussion}
-\paragraph{The paper.} Its authors name three limits: one asset, slow sampling, static arbitrage only. We add three remarks. Their own re-implementation of VolGAN has a smaller $1\,\%$ VaR ($20.49$) than their two models ($21.33$ and $21.11$), while AD-Seq-Vol has the smaller standard deviation ($10.55$ against $12.10$) and $5\,\%$ VaR ($11.16$ against $12.02$). No confidence interval and no repeated training is given. The error of the text (one day, no cost) is not the one of the code (cumulative, with costs).
+\paragraph{The paper.} Its authors name three limits: one asset, slow sampling, static arbitrage only. We add two remarks. Their own re-implementation of VolGAN has a smaller $1\,\%$ VaR ($20.49$) than their two models ($21.33$ and $21.11$), while AD-Seq-Vol has the smaller standard deviation ($10.55$ against $12.10$) and $5\,\%$ VaR ($11.16$ against $12.02$). No confidence interval and no repeated training is given.
 
-\paragraph{This study.} Our market is easy. One surface almost reveals the only hidden factor, so we cannot show any benefit of the $21$-day history, nor any robustness to a change of regime. The true drift is zero by construction: on real data, reweighting would also erase a true
-risk premium. Jumps are rare. The worst day of the validation path is $-4.4\,\%$, against $-22\,\%$ in training and $-30\,\%$ in the test (log-returns), so the setting was chosen without a crash. Spreads are synthetic. A first set of models was discarded after we found that the GPU repeated its random draws. On validation this
-defect had no visible effect (\code{PROTOCOL.md}, changes 3 and 13).
+\paragraph{This study.} Our market is easy. One surface almost reveals the only hidden factor, so we show nothing on the use of the $21$-day history, nor on a change of regime. The true drift is zero by construction: on real data, reweighting would also erase a true
+risk premium. The setting was chosen without a crash: the worst day is $-4.4\,\%$ on the validation path, $-22\,\%$ in training and $-30\,\%$ in the test (log-returns). A first set of models was discarded because the GPU repeated its random draws, without visible effect on validation (\code{PROTOCOL.md}, changes 3 and 13).
 
-\paragraph{Conclusion.} A known law makes the generator testable, which real data do not allow. On validation no diffusion setting has a better mean score than Gaussian scenarios, and on the test paths past moves alone give most of the gain over delta-vega. The diffusion model \alt{adds to this gain}{is not shown to add to this gain}.
-Among the hedges computed from scenarios, the constant of the regression matters: removing it costs about half a point even with the true law. \pending{final wording by the group}
+\paragraph{Conclusion.} A known law makes the generator testable, which real data do not allow. Here the three laws we looked at are \altt{recovered}{not recovered}{not shown to be recovered}. On the test paths past moves alone give $1.08$ of the $1.36$ points that Gaussian scenarios gain over delta-vega. The diffusion model \altt{adds to this gain}{is not shown to add to this gain}{does worse than these simple scenarios}.
+The constant of the regression protects the hedge from the error of today's quotes, reweighting from a strong drift of the index. \pending{final wording by the group}
 
-\begin{table}[H]\centering\caption{\untilfinal{[Rows of the diffusion models to come.]} Hedging losses in points, index at $3\,000$. Second column: number of runs (trainings or scenario draws). Small numbers: $95\,\%$ interval over redrawn episodes for one run, range over the runs otherwise.}\label{tab:hedging}
+\begin{table}[H]\centering\caption{\untilfinal{[Rows of the diffusion models to come.]} Hedging losses in points, index at $3\,000$. Runs: number of trainings or of scenario draws, whose results are averaged. Small numbers: $95\,\%$ interval over redrawn episodes, from the lowest to the highest bound when there are several runs. Grid: scenarios priced from noisy quotes on the grid. Exact: from exact prices. Costs: mean per episode.}\label{tab:hedging}
 \restab{hedging}\end{table}
 \begin{figure}[H]\centering\includegraphics[width=0.95\linewidth]{toy.pdf}\caption{Known score. The learned law against the true one, and the relative error of the score at each noise level.}\label{fig:toy}\end{figure}
-\begin{figure}[H]\centering\resfig{sweep}{0.95\linewidth}\caption{Left: losses during training for two settings that generate levels. Right: score of the seven settings on the validation path. Below $1$ is better than Gaussian scenarios.}\label{fig:sweep}\end{figure}
+\begin{figure}[H]\centering\resfig{sweep}{0.95\linewidth}\caption{Left: losses during training for two settings that generate levels (the retained setting generates moves). Right: score of the seven settings on the validation path. Below $1$ is better than Gaussian scenarios.}\label{fig:sweep}\end{figure}
 \begin{figure}[H]\centering\resfig{law}{0.95\linewidth}\caption{Distance to the true law of tomorrow, divided by the distance between two samples of this law. One dot per training. Grey area: recovered.}\label{fig:law}\end{figure}
 \begin{figure}[H]\centering\resfig{arbitrage}{0.95\linewidth}\caption{Frequency of static-arbitrage violations above a threshold, the counterpart of Figure 3 of the paper.}\label{fig:arbitrage}\end{figure}
 \begin{figure}[H]\centering\resfig{hedging}{0.95\linewidth}\caption{\untilfinal{[Reference methods only, diffusion models to come.]} Hedging losses, one dot and one $95\,\%$ interval per run.}\label{fig:hedging}\end{figure}
+\begin{figure}[H]\centering\resfig{drift}{0.95\linewidth}\caption{Two controls with the true law. Left: a known drift is added to the index in every scenario, at $0$, $0.25$, $0.5$ and $1$ daily standard deviation (points shifted sideways for legibility). Right: cost of removing $A$, with noisy and with clean quotes. Bars: $95\,\%$ intervals over redrawn episodes.}\label{fig:drift}\end{figure}
 \begin{figure}[H]\centering\resfig{reweighting}{0.8\linewidth}\caption{\untilfinal{[Reference methods only, diffusion models to come.]} Hedges with and without the constant $A$, before and after reweighting.}\label{fig:reweighting}\end{figure}
 
 \begin{thebibliography}{99}\small\setlength{\itemsep}{1pt}
@@ -212,9 +220,9 @@ Among the hedges computed from scenarios, the constant of the regression matters
 \bibitem{salimans2022} T.~Salimans, J.~Ho. Progressive distillation for fast sampling of diffusion models. \emph{ICLR}, 2022.
 \bibitem{nichol2021} A.~Nichol, P.~Dhariwal. Improved denoising diffusion probabilistic models. \emph{ICML}, 2021.
 \bibitem{davishobson} M.~H.~A.~Davis, D.~G.~Hobson. The range of traded option prices. \emph{Mathematical Finance} 17(1), 1--14, 2007.
-\bibitem{han2024} Y.~Han, M.~Razaviyayn, R.~Xu. \emph{Stochastic control for fine-tuning diffusion models: optimality, regularity, and convergence}. arXiv:2412.18164, 2024.
+\bibitem{han2024} Y.~Han, M.~Razaviyayn, R.~Xu. Stochastic control for fine-tuning diffusion models: optimality, regularity, and convergence. \emph{ICML}, 2025. arXiv:2412.18164.
 \bibitem{hu2022} E.~J.~Hu et al. LoRA: low-rank adaptation of large language models. \emph{ICLR}, 2022.
-\bibitem{cont2025} R.~Cont, M.~Vuleti\'c. \emph{Data-driven hedging with generative models}. SSRN 5282525, 2025. Cited through~\cite{han2026}.
+\bibitem{cont2025} R.~Cont, M.~Vuleti\'c. Data-driven hedging with generative models. \emph{Annals of Operations Research} 366(1), 281--312, 2026 (online 2025). Cited through~\cite{han2026}.
 \bibitem{tibshirani} R.~Tibshirani. Regression shrinkage and selection via the lasso. \emph{Journal of the Royal Statistical Society B} 58(1), 267--288, 1996.
 \bibitem{akaike} H.~Akaike. A new look at the statistical model identification. \emph{IEEE Transactions on Automatic Control} 19(6), 716--723, 1974.
 \bibitem{bates1996} D.~S.~Bates. Jumps and stochastic volatility: exchange rate processes implicit in Deutsche Mark options. \emph{Review of Financial Studies} 9(1), 69--107, 1996.

@@ -160,3 +160,6 @@ does not show that it works there.
    - Known drift: 0, 0.25, 0.5 and 1 daily standard deviation, added to the index return of every scenario, with the four hedges
      of Q4. All values are reported. A gain or a loss is stated only if the paired 95 % interval excludes 0.
    - No model, question, measure or threshold of Q1 to Q4 changes.
+   - *Outcome, the same day (`results/full/drift.csv`).* With clean quotes the cost of A = 0 is -0.04 [-0.14, 0.02] instead of 0.56: the quote
+     noise is the main reason. With a free A, a drift of 0.5 and 1 standard deviation costs 0.24 and 0.85 point. The effect called
+     small in change 12 is therefore small only for a small drift. Reweighting lowers the loss by 0.26 and 0.45 point at these two values.
