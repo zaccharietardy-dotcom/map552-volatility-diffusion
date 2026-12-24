@@ -144,23 +144,23 @@ before the weight $0.1$ is applied. The authors' code uses another penalty, the 
 
 \section{Entropic reweighting}
 
-Let $x_1,\dots,x_N\in\mathbb R^d$ be the scenario price changes, $m(w)=\sum_kw_kx_k$ and $\eta_i>0$.
+Let $x_1,\dots,x_N\in\mathbb R^d$ be the scenario price changes, $\bar x(w)=\sum_kw_kx_k$ and $\eta_i>0$.
 Define $\Lambda(\lambda)=\log\frac1N\sum_ke^{\lambda\cdot x_k}$ and
 $F(\lambda)=\Lambda(\lambda)+\tfrac12\sum_i\eta_i\lambda_i^2$.
 
 \begin{proposition}\label{prop:dual}
-The problem $\min_w\ \mathrm{KL}(w\|\tfrac1N)+\sum_i m_i(w)^2/(2\eta_i)$ over the simplex has the unique solution
+The problem $\min_w\ \mathrm{KL}(w\|\tfrac1N)+\sum_i \bar x_i(w)^2/(2\eta_i)$ over the simplex has the unique solution
 $w_k\propto e^{\lambda^*\cdot x_k}$, where $\lambda^*$ is the unique minimiser of $F$.
 \end{proposition}
 \begin{proof}
 \emph{Step 1: a lower bound for every $w$ and $\lambda$.} Let $w^\lambda_k=e^{\lambda\cdot x_k-\Lambda(\lambda)}/N$. Then
-$0\le\mathrm{KL}(w\|w^\lambda)=\mathrm{KL}(w\|\tfrac1N)-\lambda\cdot m(w)+\Lambda(\lambda)$. Moreover
-$\tfrac{m_i^2}{2\eta_i}+\lambda_im_i+\tfrac{\eta_i\lambda_i^2}2=\tfrac{(m_i+\eta_i\lambda_i)^2}{2\eta_i}\ge0$.
+$0\le\mathrm{KL}(w\|w^\lambda)=\mathrm{KL}(w\|\tfrac1N)-\lambda\cdot \bar x(w)+\Lambda(\lambda)$. Moreover
+$\tfrac{\bar x_i^2}{2\eta_i}+\lambda_i\bar x_i+\tfrac{\eta_i\lambda_i^2}2=\tfrac{(\bar x_i+\eta_i\lambda_i)^2}{2\eta_i}\ge0$.
 The sum of these inequalities says that the objective is at least $-F(\lambda)$.
 
 \emph{Step 2: the minimiser of $F$.} $\Lambda$ is convex, since its Hessian is the covariance of $x$ under $w^\lambda$.
-The quadratic term makes $F$ strictly convex, and $\Lambda(\lambda)\ge\lambda\cdot\bar x$ (Jensen) makes it coercive. So $\lambda^*$ exists
-and is unique. It satisfies $\nabla F=m(w^{\lambda^*})+\eta\lambda^*=0$.
+The quadratic term makes $F$ strictly convex, and $\Lambda(\lambda)\ge\lambda\cdot\frac1N\sum_kx_k$ (Jensen) makes it coercive. So $\lambda^*$ exists
+and is unique. It satisfies $\nabla F=\bar x(w^{\lambda^*})+\eta\lambda^*=0$.
 
 \emph{Step 3: equality.} At $w=w^{\lambda^*}$ and $\lambda=\lambda^*$ both inequalities of Step 1 are equalities. The bound is
 reached, so $w^{\lambda^*}$ is optimal. Any other optimal $w$ must also have $\mathrm{KL}(w\|w^{\lambda^*})=0$, hence it is the same.
