@@ -23,6 +23,11 @@
 \newcommand{\todo}[1]{\textcolor{red}{\textbf{[RESULTS TO COME: #1]}}}
 % \pending: a number or a sentence that waits for the final models. \resfig: a figure drawn by `make figures`, replaced by a red frame until it exists.
 \newcommand{\pending}[1]{\textcolor{red}{\textbf{[to fill: #1]}}}
+% Blanks of the draft. \blank: a number. \alt: two sentences written in advance, only one stays (rules in PROTOCOL.md).
+% \untilfinal: a warning that disappears by itself once `make figures` has drawn the final law figure.
+\newcommand{\blank}{\textcolor{red}{\textbf{[\,?\,]}}}
+\newcommand{\alt}[2]{\textcolor{red}{\textbf{[}#1 \textbf{/} #2\textbf{]}}}
+\newcommand{\untilfinal}[1]{\IfFileExists{figures/law.pdf}{}{\textcolor{red}{\textbf{#1}}}}
 \newcommand{\resfig}[2]{\IfFileExists{figures/#1.pdf}{\includegraphics[width=#2]{#1.pdf}}{\fcolorbox{red}{white}{\parbox[c][2.2cm][c]{0.8\linewidth}{\centering\textcolor{red}{\textbf{Figure to come: \detokenize{#1}.pdf}}}}}}
 \newcommand{\restab}[1]{\IfFileExists{tables/#1.tex}{\resizebox{\linewidth}{!}{\input{tables/#1.tex}}}{\fcolorbox{red}{white}{\parbox[c][2.2cm][c]{0.8\linewidth}{\centering\textcolor{red}{\textbf{Table to come: \detokenize{#1}.tex}}}}}}
 
@@ -38,7 +43,8 @@
 \begin{abstract}
 We rebuild the diffusion model of Han et al.\ (2026) for implied-volatility surfaces on a simulated market whose law of tomorrow is known. We measure the distance to this law, the static arbitrage of the scenarios
 and the loss of the hedges they produce. On our validation path a version that generates the level of the surface, as in the paper but with our noise schedule and network output, does worse than Gaussian scenarios. A version that generates its daily change does
-almost as well. \pending{one sentence on the law, one on fine-tuning, one on hedging, one on the constant of the regression}
+almost as well. On the test paths its distance to the true law is \blank{} times the distance between two samples of this law. Fine-tuning lowers the arbitrage penalty by \blank\,\%. The hedging loss is \blank{} points, against $3.67$ for Gaussian scenarios and $2.95$ for the true law.
+A free constant in the hedging regression already absorbs most of a spurious drift.
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
@@ -131,13 +137,14 @@ Differences between neighbouring settings are too small to be ranked with one tr
 \subsection{Is the conditional law recovered?}\label{sec:law}
 For each date we draw $200$ scenarios and compare their law with $200$ draws of the true one, by the Wasserstein-1 distance in units of the true standard deviation. Two samples of the truth already differ: this is the floor. The law
 is called \emph{recovered} if the distance is at most $1.5$ times the floor on the return, the one-month volatility and the one-month skew, for the three trainings. \figref{fig:law} shows the ratios.
-\pending{ratio for the three features and three seeds; is it also closer than Gaussian scenarios?} \pending{same for the version with levels} \pending{twenty days ahead, Figure rollout}
+For the model of moves the ratio on the worst of the three features is \blank, \blank{} and \blank{} for the three trainings. The law is therefore \alt{recovered on these features}{not recovered, the feature that fails being [?]}. It is \alt{closer to the truth than}{not closer on every feature than}
+Gaussian scenarios, whose worst ratio is \blank. For the version with levels the three ratios are \blank, \blank{} and \blank. Twenty days ahead, the standard deviation of the one-month volatility is \blank{} times the true one.
 \subsection{Static arbitrage and fine-tuning}\label{sec:static}
 On the clean training surfaces $L$ is zero. With quote noise, $24\,\%$ of the training surfaces violate the butterfly condition by more than $10^{-4}$. The violations in the data thus come from the noise we added. This
 experiment tests whether fine-tuning removes such noise, not whether it repairs a real market. We say that it \emph{works} if the mean of $L$ and the frequency of butterfly violations both fall by half, without a growth of more than $10\,\%$ of any of the three distances above.
-\pending{fall of $L$, fall of the frequency, growth of the distances, three seeds} (\figref{fig:arbitrage}).
+Over the three trainings the mean of $L$ falls by \blank{} to \blank\,\% and the frequency of butterfly violations by \blank{} to \blank\,\% (\figref{fig:arbitrage}). The largest growth of a distance is \blank\,\%. By our rule, fine-tuning \alt{works}{does not work, the condition that fails being [?]}.
 
-The authors' code seems to compute $L$ on standardised surfaces, where the inequalities no longer mean the absence of arbitrage. We also trained this version. \pending{effect of the reward on standardised surfaces}
+The authors' code seems to compute $L$ on standardised surfaces, where the inequalities no longer mean the absence of arbitrage. We also trained this version: on real volatilities its mean penalty changes by \blank\,\%, against \blank\,\% with the reward on real surfaces.
 \subsection{Hedging}\label{sec:hedging}
 The article defines a one-day error without costs. The authors' code computes the error accumulated since the start of the episode, with costs added, and reads one tail only: the target is worth less than the
 hedge. In that tail, higher costs \emph{reduce} the VaR. Our main measure is the loss on the worse side, i.e.\ the absolute cumulative error before costs plus the costs paid,
@@ -147,7 +154,8 @@ read at its $95\,\%$ quantile. \tabref{tab:hedging} gives this loss and the VaR 
 \noindent\emph{Reference methods.} The loss is $5.03$ points for delta-vega and $3.67$ for Gaussian scenarios, a gain of $1.36$ ($95\,\%$ interval $[0.92,1.90]$). Historical scenarios, i.e.\ today's surface plus a past one-day move drawn at random, already give $1.08$ of these $1.36$ points
 without a learned law. The true law reaches $2.95$. The room left for a better generator is $0.72$ point $[0.50,0.99]$. The loss of the true law is not a lower bound, since the hedge minimises a one-day variance, not this loss.
 
-\noindent\emph{Diffusion models.} We call the model \emph{useful} if it beats both the Gaussian and the historical scenarios, for the three trainings, at the level $98.3\,\%$. \pending{difference with Gaussian, historical, delta-vega and the true law, with intervals, three seeds; does the rule hold?}
+\noindent\emph{Diffusion models.} We call the model \emph{useful} if it beats both the Gaussian and the historical scenarios, for the three trainings, at the level $98.3\,\%$. The model of moves loses \blank{} points on average over the three trainings. The gap is \blank{} $[\blank,\blank]$ to Gaussian scenarios and \blank{} $[\blank,\blank]$ to historical ones, for the training that is least favourable to it. The model is therefore
+\alt{useful in this market}{not shown to be useful in this market}. The gap to delta-vega is \blank{} $[\blank,\blank]$. The gap to the true law is \blank{} $[\blank,\blank]$. The version with levels loses \blank{} points.
 One episode, with a one-day log-return of $-0.30$, carries $86$ to $91\,\%$ of the squared error of the hedged reference methods. We therefore do not rank methods by standard deviation.
 
 \section{Extension: a spurious drift}\label{sec:dynamic}
@@ -171,7 +179,9 @@ This quote error is an upper bound, since interpolation averages several quotes.
 
 \noindent\emph{Reference methods.} Without $A$ the loss grows by $0.46$ point $[0.28,0.63]$ with Gaussian scenarios and by $0.56$ $[0.42,0.76]$ with the true law, although the latter has no drift. A possible reason is that a mean over $100$ draws is not zero.
 The constant of the regression is therefore useful in itself. With $A=0$ no gain from the reweighting is shown: $-0.06$ $[-0.21,0.10]$ and $-0.12$ $[-0.28,0.00]$. With a free $A$ it changes the loss by $-0.02$ $[-0.16,0.12]$ for Gaussian scenarios and $-0.12$ $[-0.23,-0.01]$ for the true law.
-\emph{Diffusion models.} \pending{drift, cost of $A=0$, reweighting with and without $A$, three seeds} (\figref{fig:reweighting}).
+
+\noindent\emph{Diffusion models.} Their scenarios announce an average move of the index of \blank{} points per day, against \blank{} for the true law. Removing $A$ costs \blank{} to \blank{} points over the three trainings. The reweighting changes the loss by \blank{} to \blank{} points with $A=0$ and by \blank{} to \blank{} with a free $A$ (\figref{fig:reweighting}).
+A gain is \alt{shown}{not shown} with $A=0$ and \alt{shown}{not shown} with a free $A$.
 
 \section{Discussion}\label{sec:discussion}
 \paragraph{The paper.} Its authors name three limits: one asset, slow sampling, static arbitrage only. We add three remarks. Their own re-implementation of VolGAN has a smaller $1\,\%$ VaR ($20.49$) than their two models ($21.33$ and $21.11$), while AD-Seq-Vol has the smaller standard deviation ($10.55$ against $12.10$) and $5\,\%$ VaR ($11.16$ against $12.02$). No confidence interval and no repeated training is given. The error of the text (one day, no cost) is not the one of the code (cumulative, with costs).
@@ -180,16 +190,17 @@ The constant of the regression is therefore useful in itself. With $A=0$ no gain
 risk premium. Jumps are rare. The worst day of the validation path is $-4.4\,\%$, against $-22\,\%$ in training and $-30\,\%$ in the test (log-returns), so the setting was chosen without a crash. Spreads are synthetic. A first set of models was discarded after we found that the GPU repeated its random draws. On validation this
 defect had no visible effect (\code{PROTOCOL.md}, changes 3 and 13).
 
-\paragraph{Conclusion.} \pending{to be written by the group once the results are known}
+\paragraph{Conclusion.} A known law makes the generator testable, which real data do not allow. On validation no diffusion setting has a better mean score than Gaussian scenarios, and on the test paths past moves alone give most of the gain over delta-vega. The diffusion model \alt{adds to this gain}{is not shown to add to this gain}.
+Among the hedges computed from scenarios, the constant of the regression matters: removing it costs about half a point even with the true law. \pending{final wording by the group}
 
-\begin{table}[H]\centering\caption{Hedging losses in points, index at $3\,000$. Second column: number of runs (trainings or scenario draws). Small numbers: $95\,\%$ interval over redrawn episodes for one run, range over the runs otherwise.}\label{tab:hedging}
+\begin{table}[H]\centering\caption{\untilfinal{[Rows of the diffusion models to come.]} Hedging losses in points, index at $3\,000$. Second column: number of runs (trainings or scenario draws). Small numbers: $95\,\%$ interval over redrawn episodes for one run, range over the runs otherwise.}\label{tab:hedging}
 \restab{hedging}\end{table}
 \begin{figure}[H]\centering\includegraphics[width=0.95\linewidth]{toy.pdf}\caption{Known score. The learned law against the true one, and the relative error of the score at each noise level.}\label{fig:toy}\end{figure}
 \begin{figure}[H]\centering\resfig{sweep}{0.95\linewidth}\caption{Left: losses during training for two settings that generate levels. Right: score of the seven settings on the validation path. Below $1$ is better than Gaussian scenarios.}\label{fig:sweep}\end{figure}
 \begin{figure}[H]\centering\resfig{law}{0.95\linewidth}\caption{Distance to the true law of tomorrow, divided by the distance between two samples of this law. One dot per training. Grey area: recovered.}\label{fig:law}\end{figure}
 \begin{figure}[H]\centering\resfig{arbitrage}{0.95\linewidth}\caption{Frequency of static-arbitrage violations above a threshold, the counterpart of Figure 3 of the paper.}\label{fig:arbitrage}\end{figure}
-\begin{figure}[H]\centering\resfig{hedging}{0.95\linewidth}\caption{Hedging losses, one dot and one $95\,\%$ interval per run.}\label{fig:hedging}\end{figure}
-\begin{figure}[H]\centering\resfig{reweighting}{0.8\linewidth}\caption{Hedges with and without the constant $A$, before and after reweighting.}\label{fig:reweighting}\end{figure}
+\begin{figure}[H]\centering\resfig{hedging}{0.95\linewidth}\caption{\untilfinal{[Reference methods only, diffusion models to come.]} Hedging losses, one dot and one $95\,\%$ interval per run.}\label{fig:hedging}\end{figure}
+\begin{figure}[H]\centering\resfig{reweighting}{0.8\linewidth}\caption{\untilfinal{[Reference methods only, diffusion models to come.]} Hedges with and without the constant $A$, before and after reweighting.}\label{fig:reweighting}\end{figure}
 
 \begin{thebibliography}{99}\small\setlength{\itemsep}{1pt}
 \bibitem{han2026} Y.~Han, J.~Y.~Zhang, M.~Torres, F.~Acero, R.~Xu. \emph{Diffusion models for dynamic volatility surface generation and data-driven hedging}. arXiv:2609.13402v4, 2026. Reference code, not copied here: \url{https://github.com/yinbinhan/volatility-surface-simulation}.
