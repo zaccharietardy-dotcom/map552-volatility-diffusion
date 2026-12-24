@@ -94,6 +94,15 @@ def main():
     for m in ("pca-var", "historical", "oracle"):
         add("extension", f"{m}: drift of the scenarios", hedge.loc[m, "drift"])
 
+    # Added later: the authors' settings (PROTOCOL.md, change 19)
+    theirs = seeds(hedge.index, "authors")
+    if theirs:
+        add("authors' settings", "worst ratio to the floor, each training", *ratio.loc[theirs].max(axis=1))
+        add("authors' settings", "butterfly frequency (%), each training", *100 * arb.frequency_l3[theirs])
+        add("authors' settings", "loss, each training, then mean", *(x := hedge.loc[theirs, "q95"]), x.mean())
+        for _, q in verdict[verdict.question.str.startswith("Added: hedges")].iterrows():
+            add("authors' settings", f"{q.model}: {q.question[7:]}: gap, lo, hi", q.value, q.lo, q.hi)
+
     checks = pd.read_csv(run.out / "checks.csv")
     for _, q in checks[checks.check.str.startswith("average index move")].iterrows():
         add("extension", q.check, q.value)

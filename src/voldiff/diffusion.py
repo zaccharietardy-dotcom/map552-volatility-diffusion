@@ -109,12 +109,12 @@ def atomic_save(obj, path) -> None:
     os.replace(tmp, path)
 
 
-def lr_at(step: int, total: int, lr: float, warmup: float = 0.05) -> float:
-    """Linear warm-up, then one cosine decay to 1% of lr."""
+def lr_at(step: int, total: int, lr: float, warmup: float = 0.05, floor: float = 0.01) -> float:
+    """Linear warm-up, then one cosine decay to floor * lr."""
     w = max(1, int(warmup * total))
     if step < w:
         return lr * (step + 1) / w
-    return lr * (0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * (step - w) / max(1, total - w))))
+    return lr * (floor + (1 - floor) * 0.5 * (1 + math.cos(math.pi * (step - w) / max(1, total - w))))
 
 
 def check_same(saved: dict, now: dict, path) -> None:
@@ -131,7 +131,7 @@ def stalled(history, patience) -> bool:
 
 
 def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_seconds: float = math.inf):
-    """AdamW with weight averaging and validation-based model selection.
+    """AdamW with weight averaging and validation-based model selection (or the last weights, with keep: last).
 
     Checkpoints every eval_every steps and resumes from path, so a long run can be split
     into short slots on a shared machine. Returns True once training is complete.
@@ -162,7 +162,7 @@ def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_se
     while state["step"] < cfg["steps"]:
         diff.train()
         for g in opt.param_groups:
-            g["lr"] = lr_at(state["step"], cfg["steps"], cfg["lr"])
+            g["lr"] = lr_at(state["step"], cfg["steps"], cfg["lr"], cfg.get("warmup", 0.05), cfg.get("lr_floor", 0.01))
         i = torch.randint(0, len(target), (cfg["batch"],), device=dev)
         loss = diff.loss(past[i], target[i], cfg.get("copies", 4))
         opt.zero_grad(set_to_none=True)
@@ -182,8 +182,8 @@ def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_se
             reseed()
             state["history"].append((state["step"], float(running) / cfg["eval_every"], vl))
             running = 0.0
-            if vl < state["best"]:
-                state["best"] = vl
+            if vl < state["best"] or cfg.get("keep") == "last":
+                state["best"] = min(vl, state["best"])
                 best_model = {k: v.clone() for k, v in ema.state_dict().items()}
             atomic_save({"state": state, "model": diff.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(),
                          "best_model": best_model, "cfg": cfg}, path)

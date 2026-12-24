@@ -90,14 +90,37 @@ def hedging(run) -> list[dict]:
     return rows
 
 
+def authors(run) -> list[dict]:
+    """The authors' settings, added later (PROTOCOL.md, change 19). These rows answer none of the four questions."""
+    w = pd.read_csv(run.out / "law.csv").groupby(["model", "feature"]).w1.mean().unstack()[FEATURES]
+    loss = {f.stem.removeprefix("hedge_"): np.load(f)["worst"] for f in sorted(run.dir.glob("hedge_*.npz"))}
+    ours, theirs = pick(set(w.index) & set(loss), r"base_\d+"), pick(set(w.index) & set(loss), r"authors_\d+")
+    if not ours or not theirs:
+        return []
+    gauss, rows = pick(loss, r"pca-var(_\d+)?"), []
+    boot = episode_bootstrap({k: loss[k] for k in ours + theirs + gauss}, run.cfg["eval"]["n_boot_main"], np.random.default_rng(6000), LOSS_Q)
+    add = lambda q, m, x, limit, ok, lo=np.nan, hi=np.nan: rows.append(
+        {"question": f"Added: {q}", "model": m, "value": x, "lo": lo, "hi": hi, "threshold": limit, "holds": bool(ok)})
+    for m in theirs:
+        x = (w.loc[m] / w.loc["true-redraw"]).max()
+        add("recovered (worst feature, ratio to the floor)", m, x, "<= 1.5", x <= 1.5)
+        x = (w.loc[m] / w.loc[ours].min()).max()
+        add("closer to the truth than our levels version (worst feature, ratio to its best training)", m, x, "< 1", x < 1)
+        for others, name in ((ours, "our levels version"), (gauss, "Gaussian scenarios")):
+            gap = loss_stats(loss[m])["q95"] - np.mean([loss_stats(loss[k])["q95"] for k in others])
+            lo, hi = np.percentile(boot[m]["q95"] - np.mean([boot[k]["q95"] for k in others], 0), [1.25, 98.75])
+            add(f"hedges better than {name}", m, gap, "interval below 0", hi < 0, lo, hi)
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default="configs/full.yaml")
     run = Run(ap.parse_args().config)
-    t = pd.DataFrame(law_and_arbitrage(run) + hedging(run))
+    t = pd.DataFrame(law_and_arbitrage(run) + hedging(run) + authors(run))
     t.to_csv(run.out / "verdict.csv", index=False, float_format="%.5g")
     print(t.round(3).to_string(index=False))
-    t = t[~t.question.str.startswith("Reference")]
+    t = t[~t.question.str.startswith("Reference")]  # the added rows keep their own block, "reported"
     t = t.assign(variant=t.model.str.split("_").str[0])
     t = t.assign(main=np.where(t.variant == run.cfg["main"], "main", "reported"))
     s = t.groupby(["main", "variant", "question"], sort=False).agg(holds=("holds", "all"), seeds=("model", "nunique"))

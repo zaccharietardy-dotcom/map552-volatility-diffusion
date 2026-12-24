@@ -10,7 +10,7 @@ FIGS   := for_slides market trajectory rollout law arbitrage hedging reweighting
 # the main variant is written once, in the configuration. The levels version (base) always goes with it
 MAIN   := $(shell sed -n 's/^main: *//p' $(CONFIG))
 JUDGED := $(sort base $(MAIN))
-MODELS := $(foreach v,$(JUDGED) s10,$(foreach s,$(SEEDS),$(v)_$(s)))
+MODELS := $(foreach v,$(JUDGED) s10 authors,$(foreach s,$(SEEDS),$(v)_$(s)))
 TUNED  := $(foreach v,$(JUDGED),$(foreach s,$(SEEDS),$(v)_$(s)_ft-physical)) $(foreach s,$(SEEDS),$(MAIN)_$(s)_ft-standardised)
 GEN    := $(MODELS) $(TUNED)
 REFS   := $(foreach r,pca-var historical oracle,$(r) $(r)_1 $(r)_2)

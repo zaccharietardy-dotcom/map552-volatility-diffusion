@@ -172,3 +172,17 @@ does not show that it works there.
    It also printed one number per final model of moves, before the planned opening of the test: the average index move of its scenarios on test dates,
    0.19, 0.15 and 0.16 daily standard deviation for the three trainings, against 0.08 for the true law. This number is descriptive. It has no threshold
    and enters no rule. No model, rule, measure or setting was changed after it. No distance, penalty or hedging loss of these models was seen.
+19. **24 December 2026, before any evaluation of the diffusion models. One addition: the authors' settings.** Our levels version uses the output v and
+   the offset 0.008. A reader rightly objected that the authors' own settings were never trained. We add them as a separate model, `authors`. It
+   starts only when all other results are written. It answers none of Q1 to Q4, and no sentence about the other models depends on it.
+   - *Settings*, read in the authors' repository at commit 479a920 (`adapted_sequential_diffusion/config.py` and the training command of the README): levels, output Z0,
+     offset 10, 200 steps, dropout 0.1, batches of 256, 1000 passes over the data (17 000 steps), learning rate 7e-5 with a warm-up over 1600/3000 of the
+     training then a cosine decay to 1e-6, weight decay 0.01, averaged weights, last weights kept without selection.
+   - *What still differs:* our network code, a fixed past of 21 days instead of a random day of a 22-day window, four noise draws per window
+     instead of one, full precision, one normalisation for all days of the window. No fine-tuning and no reweighting of this model.
+   - *Three trainings*, seeds 0, 1 and 2. If fewer are finished on 30 December in the evening, the report says how many and gives no yes or no answer.
+   - *Rules, rows "Added" of `verdict.csv`.* Each yes needs the three trainings. (a) "Recovered": the rule of Q1. (b) "Closer to the truth than our levels
+     version": on each of the three features, its distance is smaller than that of the best of our three trainings. (c) "Hedges better than our levels
+     version" and (d) "better than Gaussian scenarios": the interval of the paired difference of the 95 % loss is below 0, at the level 97.5 % (two comparisons). An
+     interval above 0 for the three trainings is written "worse". Everything else is written "not shown".
+   - *Check:* the rows of all other models in `law.csv`, `arbitrage.csv` and `hedging.csv` must be the same before and after. Otherwise the earlier files are put back.

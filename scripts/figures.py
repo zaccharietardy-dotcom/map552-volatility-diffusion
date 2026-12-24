@@ -26,12 +26,12 @@ LABEL = {
     "historical": "Historical moves", "moves": "Diffusion, moves",
     "moves-ft-physical": "Moves, fine-tuned", "moves-ft-standardised": "Moves, fine-tuned (std. reward)",
     "oracle": "True law (grid)", "oracle-exact": "True law (exact)", "base": "Diffusion, levels",
-    "s10": "Levels, $s=10$", "ft-physical": "Levels, fine-tuned", "ft-standardised": "Levels, fine-tuned (std. reward)",
+    "s10": "Levels, $s=10$", "authors": "Levels, authors' settings", "ft-physical": "Levels, fine-tuned", "ft-standardised": "Levels, fine-tuned (std. reward)",
     "training": "Training data", "true-redraw": "True law (second sample)",
 }
-ORDER = ["unhedged", "delta", "delta-vega", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "moves-ft-physical", "moves-ft-standardised", "s10", "oracle", "oracle-exact"]
+ORDER = ["unhedged", "delta", "delta-vega", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "moves-ft-physical", "moves-ft-standardised", "s10", "authors", "oracle", "oracle-exact"]
 COLOR = {"training": MUTED, "true-redraw": MUTED, "pca-var": YELLOW, "historical": GREEN, "base": BLUE, "moves": MAGENTA, "s10": VIOLET,
-         "ft-physical": ORANGE, "ft-standardised": AQUA, "moves-ft-physical": RED, "moves-ft-standardised": INK}
+         "ft-physical": ORANGE, "ft-standardised": AQUA, "moves-ft-physical": RED, "authors": "#8a5a2b", "moves-ft-standardised": INK}
 FIG, TAB = Path("report/figures"), Path("report/tables")
 
 plt.rcParams.update({
@@ -351,7 +351,7 @@ def tables(run):
     t["fam"] = t.model.map(family)
     g = t.groupby(["fam", "feature"])[["w1", "abs_bias", "sd_ratio"]].mean().unstack()
     feats = {"return": "Return", "atm_1m": "ATM 1m", "atm_1y": "ATM 1y", "skew_1m": "Skew 1m"}
-    fams = [f for f in ("true-redraw", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "moves-ft-physical", "moves-ft-standardised", "s10") if f in g.index]
+    fams = [f for f in ("true-redraw", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "moves-ft-physical", "moves-ft-standardised", "s10", "authors") if f in g.index]
     rows = [" & ".join([LABEL[f]] + [f"{g.loc[f, (s, k)]:.2f}" for k in feats for s in ("w1", "sd_ratio")]) + r" \\" for f in fams]
     top = " & " + " & ".join(rf"\multicolumn{{2}}{{c}}{{{v}}}" for v in feats.values()) + r" \\"
     body = [r"\begin{tabular}{l" + "rr" * len(feats) + "}", r"\toprule", top, " & " + " & ".join([r"$W_1$ & sd"] * len(feats)) + r" \\",
