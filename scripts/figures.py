@@ -189,7 +189,7 @@ def arbitrage(run):
         ax.set_xticks([0, 1e-6, 1e-4, 1e-2, 1])
     axes[0].set_ylabel("P(violation > $x$)")
     h, lab = axes[0].get_legend_handles_labels()
-    fig.legend(h, lab, loc="lower center", ncol=6, bbox_to_anchor=(0.5, -0.1), columnspacing=1)
+    fig.legend(h, lab, loc="lower center", ncol=4, bbox_to_anchor=(0.5, -0.17), columnspacing=1.5)
     fig.tight_layout()
     save(fig, "arbitrage")
 
@@ -217,13 +217,14 @@ def hedging(run):
     w, c = hedging_rows(run), hedging_rows(run, "cumulative")
     fams = [f for f in ORDER if f != "unhedged" and f in set(w[w.option == ""].fam)]
     fig, axes = plt.subplots(1, 2, figsize=(6.8, 0.33 * len(fams) + 1.0), sharey=True)
-    for ax, t, col, name in ((axes[0], w, "q95", "Worst-side loss, 95% quantile (points)"),
-                             (axes[1], c, "var1", "1% VaR of the authors' code (points)")):
+    for ax, t, col, name in ((axes[0], w, "q95", "Worst-side loss, exceeded in 5% of cases"),
+                             (axes[1], c, "var1", "1% VaR of the authors' code")):
         for y, f in enumerate(reversed(fams)):
             dots(ax, y, t[(t.fam == f) & (t.option == "")], col, COLOR.get(f, MUTED))
         ax.set(title=name, ylim=(-0.6, len(fams) - 0.4)), ax.set_xlim(left=0), ax.grid(axis="y", visible=False)
     axes[0].set_yticks(range(len(fams)), [LABEL[f] for f in reversed(fams)])
     axes[0].tick_params(axis="y", labelcolor=INK, length=0)
+    fig.supxlabel("points, index at 3000", fontsize=9)
     fig.tight_layout()
     save(fig, "hedging")
 
@@ -238,9 +239,10 @@ def reweighting(run):
         for k, (o, lab, col) in enumerate(kinds):
             rows = t[(t.fam == f) & (t.option == o)]
             yk = y + 0.3 - 0.2 * k
-            for _, q in rows.iterrows():
-                ax.plot([q.q95_lo, q.q95_hi], [yk, yk], color=col, lw=1.4, alpha=0.35, solid_capstyle="round")
-            ax.plot(rows.q95, [yk] * len(rows), "o", color=col, ms=5, mec="white", mew=0.8, label=lab if y == 0 else None)
+            for i, (_, q) in enumerate(rows.iterrows()):  # one line per run
+                yi = yk + 0.055 * ((len(rows) - 1) / 2 - i)
+                ax.plot([q.q95_lo, q.q95_hi], [yi, yi], color=col, lw=1.2, alpha=0.4, solid_capstyle="round")
+                ax.plot(q.q95, yi, "o", color=col, ms=3.5, mec="white", mew=0.5, label=lab if y == i == 0 else None)
     ax.set_yticks(range(len(fams)), [LABEL[f] for f in reversed(fams)])
     ax.tick_params(axis="y", labelcolor=INK, length=0), ax.grid(axis="y", visible=False)
     ax.set(title="Worst-side loss, 95% quantile (points)", ylim=(-0.6, len(fams) - 0.4)), ax.set_xlim(left=0)
@@ -254,17 +256,18 @@ def law(run):
     g = t.groupby(["model", "feature"]).w1.mean().unstack()
     g = (g / g.loc["true-redraw"]).drop("true-redraw")
     g["fam"] = g.index.map(family)
-    fams = [f for f in ORDER if f in set(g.fam)]
+    fams, top = [f for f in ORDER if f in set(g.fam)], g[["return", "atm_1m", "skew_1m"]].to_numpy().max()
     fig, axes = plt.subplots(1, 3, figsize=(6.8, 0.27 * len(fams) + 1.0), sharey=True, sharex=True)
     for ax, (f, name) in zip(axes, (("return", "Return"), ("atm_1m", "One-month volatility"), ("skew_1m", "One-month skew"))):
-        ax.axvspan(0, 1.5, color=GRID, alpha=0.6, lw=0), ax.axvline(1, color=MUTED, lw=1)
+        ax.axvspan(0.5, 1.5, color=GRID, alpha=0.6, lw=0), ax.axvline(1, color=MUTED, lw=1)
         for y, m in enumerate(reversed(fams)):
             x = g.loc[g.fam == m, f]
             ax.plot(x, [y] * len(x), "o", color=COLOR.get(m, MUTED), ms=6, mec="white", mew=0.8)
-        ax.set(title=name, ylim=(-0.6, len(fams) - 0.4)), ax.set_xlim(left=0), ax.grid(axis="y", visible=False)
+        ax.set(title=name, ylim=(-0.6, len(fams) - 0.4), xscale="log", xlim=(0.7, max(5, 1.3 * top))), ax.grid(axis="y", visible=False)
+        ax.set_xticks([t for t in (1, 2, 5, 10, 20, 50, 100) if t < 1.3 * max(5, top)]), ax.xaxis.set_major_formatter("{x:g}"), ax.minorticks_off()
     axes[0].set_yticks(range(len(fams)), [LABEL[f] for f in reversed(fams)])
     axes[0].tick_params(axis="y", labelcolor=INK, length=0)
-    axes[1].set_xlabel("distance to the true law / distance between two samples of the true law")
+    axes[1].set_xlabel("distance to the true law / distance between two samples of the true law (log scale)")
     fig.tight_layout()
     save(fig, "law")
 
@@ -290,7 +293,7 @@ def sweep(run):
 def loss(run):
     """Training and validation loss of every pretrained model."""
     files = sorted(run.out.glob("loss_*.csv"))
-    fig, ax = plt.subplots(figsize=(4.2, 2.4))
+    fig, ax = plt.subplots(figsize=(4.6, 2.6))
     seen = set()
     for f in files:
         t, fam = pd.read_csv(f), family(f.stem.removeprefix("loss_"))
@@ -299,7 +302,7 @@ def loss(run):
             ax.plot(t.step, t[col], ls, color=COLOR[fam], lw=1.4, label=None if key in seen else key)
             seen.add(key)
     ax.set(xlabel="step", ylabel="noise-prediction error", yscale="log")
-    ax.legend()
+    ax.legend(loc="center left", bbox_to_anchor=(1, 0.5))
     save(fig, "loss")
 
 

@@ -151,3 +151,12 @@ does not show that it works there.
    noise schedule and the output of the authors.
 15. **24 December 2026, before the final training starts. Reading grid added.** It fixes in advance the sentence that follows each
    outcome. No question, measure or threshold changes.
+16. **24 December 2026, after the results of the reference methods, before any evaluation of the diffusion models. A wrong
+   explanation, two controls.** A reader of the draft found that the scenario price changes start from today's noisy quotes. Even
+   under the true law, all scenarios then share a common move, which A absorbs. Our draft blamed the finite number of scenarios. `scripts/drift.py`
+   tests both points with the true law only. Fixed before running it:
+   - Quote noise: the cost of A = 0 is measured again with clean quotes (today's surface and scenarios without noise). If its 95 %
+     interval contains 0 or its value is less than half of the cost with noisy quotes, we write that the noise is the main reason. Otherwise we do not give a reason.
+   - Known drift: 0, 0.25, 0.5 and 1 daily standard deviation, added to the index return of every scenario, with the four hedges
+     of Q4. All values are reported. A gain or a loss is stated only if the paired 95 % interval excludes 0.
+   - No model, question, measure or threshold of Q1 to Q4 changes.
