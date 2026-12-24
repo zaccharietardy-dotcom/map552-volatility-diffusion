@@ -138,10 +138,6 @@ def test_pca_var_recovers_linear_dynamics():
 
 
 def test_selection_rule_breaks_ties_by_list_order():
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
     from select_setting import select
 
     names = ["a", "b", "c"]
