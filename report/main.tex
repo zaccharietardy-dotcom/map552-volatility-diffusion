@@ -18,22 +18,11 @@
 \newcommand{\figref}[1]{\hyperref[#1]{Figure~\ref*{#1}}}
 \newcommand{\tabref}[1]{\hyperref[#1]{Table~\ref*{#1}}}
 \newcommand{\secref}[1]{\hyperref[#1]{Section~\ref*{#1}}}
-\newcommand{\appref}[1]{\hyperref[#1]{Appendix~\ref*{#1}}}
 \newcommand{\code}[1]{\mbox{\ttfamily\detokenize{#1}}}
-\newcommand{\todo}[1]{\textcolor{red}{\textbf{[RESULTS TO COME: #1]}}}
-% \pending: a number or a sentence that waits for the final models. \resfig: a figure drawn by `make figures`, replaced by a red frame until it exists.
-\newcommand{\pending}[1]{\textcolor{red}{\textbf{[to fill: #1]}}}
-% Blanks of the draft. \blank: a number. \alt: two sentences written in advance, only one stays (rules in PROTOCOL.md).
-% \untilfinal: a warning that disappears by itself once `make figures` has drawn the final law figure.
-\newcommand{\blank}{\textcolor{red}{\textbf{[\,?\,]}}}
-\newcommand{\alt}[2]{\textcolor{red}{\textbf{[}#1 \textbf{/} #2\textbf{]}}}
-\newcommand{\altt}[3]{\textcolor{red}{\textbf{[}#1 \textbf{/} #2 \textbf{/} #3\textbf{]}}}
-\newcommand{\alttt}[4]{\textcolor{red}{\textbf{[}#1 \textbf{/} #2 \textbf{/} #3 \textbf{/} #4\textbf{]}}}
-\newcommand{\untilfinal}[1]{\IfFileExists{figures/law.pdf}{}{\textcolor{red}{\textbf{#1}}}}
-\newcommand{\resfig}[2]{\IfFileExists{figures/#1.pdf}{\includegraphics[width=#2]{#1.pdf}}{\fcolorbox{red}{white}{\parbox[c][2.2cm][c]{0.8\linewidth}{\centering\textcolor{red}{\textbf{Figure to come: \detokenize{#1}.pdf}}}}}}
-\newcommand{\restab}[1]{\IfFileExists{tables/#1.tex}{\resizebox{\linewidth}{!}{\input{tables/#1.tex}}}{\fcolorbox{red}{white}{\parbox[c][2.2cm][c]{0.8\linewidth}{\centering\textcolor{red}{\textbf{Table to come: \detokenize{#1}.tex}}}}}}
+\newcommand{\resfig}[2]{\includegraphics[width=#2]{#1.pdf}}
+\newcommand{\restab}[1]{\resizebox{\linewidth}{!}{\input{tables/#1.tex}}}
 
-\author{Zaccharie Tardy, \textcolor{red}{\textbf{[NAME OF MEMBER 2]}}, \textcolor{red}{\textbf{[NAME OF MEMBER 3]}}}
+\author{Yasser Oufqir, Zaccharie Tardy, Eva Tu}
 \date{January 2027}
 \title[Diffusion Models for Volatility Surfaces]{Diffusion Models for Volatility Surfaces, Checked Against a Known Law}
 \subtitle{MAP552 project 3b, based on Han, Zhang, Torres, Acero and Xu (2026)}
@@ -192,16 +181,16 @@ Without added drift it gains $0.12$ $[0.01,0.23]$.
 \paragraph{Conclusion.} Here the three laws we looked at are not recovered. The retained network behaves like past moves drawn at random. For hedging it beats delta-vega on our loss, but is not shown to do better than scenarios without any network.
 The constant of the regression protects the hedge from the error of today's quotes. Reweighting takes back about half of the damage of a strong index drift, which our models do not have.
 
-\begin{table}[H]\centering\caption{\untilfinal{[Rows of the diffusion models to come.]} Hedging losses in points, index at $3\,000$. Runs: number of trainings or of scenario draws, whose results are averaged. Small numbers: $95\,\%$ interval over redrawn episodes, from the lowest to the highest bound when there are several runs. Grid: scenarios priced from noisy quotes on the grid. Exact: from exact prices. Costs: mean per episode. Std is not used to rank: one episode, with a one-day log-return of $-0.30$, carries $86$ to $96\,\%$ of the squared error of the hedged reference methods.}\label{tab:hedging}
+\begin{table}[H]\centering\caption{Hedging losses in points, index at $3\,000$. Runs: number of trainings or of scenario draws, whose results are averaged. Small numbers: $95\,\%$ interval over redrawn episodes, from the lowest to the highest bound when there are several runs. Grid: scenarios priced from noisy quotes on the grid. Exact: from exact prices. Costs: mean per episode. The one-day error of the paper and its $2.5\,\%$ VaR are in \code{results/full/hedging.csv}. Std is not used to rank: one episode, with a one-day log-return of $-0.30$, carries $86$ to $96\,\%$ of the squared error of the hedged reference methods.}\label{tab:hedging}
 \restab{hedging}\end{table}
 \begin{figure}[H]\centering\includegraphics[width=0.95\linewidth]{market.pdf}\caption{The simulated market. Implied volatility on a calm day and on a stressed day, with quote noise (maturities from one month), and the one-month at-the-money volatility along the first test path.}\label{fig:market}\end{figure}
 \begin{figure}[H]\centering\includegraphics[width=0.95\linewidth]{toy.pdf}\caption{Known score. The learned law against the true one, and the relative error of the score at each noise level. With the same effort, the output $Z_0$ gives a distance of $0.154$ for $s=0.008$ and $0.063$ for $s=10$, which suggests why the authors combine a large offset with this output.}\label{fig:toy}\end{figure}
 \begin{figure}[H]\centering\resfig{sweep}{0.95\linewidth}\caption{Left: losses during training for two settings that generate levels (the retained setting generates moves). Right: score of the seven settings on the validation path. For one quantity, the CRPS is the mean distance of the scenarios to the realised next day, minus half their mean mutual distance. The score averages the CRPS of the return, the one-month at-the-money volatility and the one-month skew (log-volatility at moneyness $0.9$ minus $1.1$), each divided by the CRPS of Gaussian scenarios: below $1$ is better than them. Rule: the lowest score wins, scores within $0.01$ are ties, the first setting of our list wins a tie. The small networks ($128\times4$ layers) are trained for $8\,000$ steps at $5\cdot10^{-4}$, the long run stopped at step $7\,000$ of $18\,000$.}\label{fig:sweep}\end{figure}
 \begin{figure}[H]\centering\resfig{law}{0.95\linewidth}\caption{Distance to the true law of tomorrow, divided by the distance between two samples of this law. One dot per training. Grey area: recovered. The correlation of return and volatility, a partial check of the joint law, is close to the true one: mean gap $0.10$, against $0.09$ for a second true sample.}\label{fig:law}\end{figure}
 \begin{figure}[H]\centering\resfig{arbitrage}{0.95\linewidth}\caption{Frequency of static-arbitrage violations above a threshold, the counterpart of Figure 3 of the paper. In one training of each version, fine-tuning increases a distance to the true law by more than $20\,\%$. It changes the hedging loss by $+0.02$ to $+0.23$ point for moves and by $+0.23$ to $+0.37$ for levels.}\label{fig:arbitrage}\end{figure}
-\begin{figure}[H]\centering\resfig{hedging}{0.95\linewidth}\caption{\untilfinal{[Reference methods only, diffusion models to come.]} Hedging losses, one dot and one $95\,\%$ interval per run.}\label{fig:hedging}\end{figure}
+\begin{figure}[H]\centering\resfig{hedging}{0.95\linewidth}\caption{Hedging losses, one dot and one $95\,\%$ interval per run.}\label{fig:hedging}\end{figure}
 \begin{figure}[H]\centering\resfig{drift}{0.95\linewidth}\caption{Two controls with the true law. Left: a known drift is added to the index in every scenario, at $0$, $0.25$, $0.5$ and $1$ daily standard deviation (points shifted sideways for legibility). Right: cost of removing $A$, with noisy and with clean quotes. Bars: $95\,\%$ intervals over redrawn episodes. Without $A$ the loss is higher at every drift, but a drift of $1$ adds less to it ($0.64$ point) than with a free $A$ ($0.85$).}\label{fig:drift}\end{figure}
-\begin{figure}[H]\centering\resfig{reweighting}{0.8\linewidth}\caption{\untilfinal{[Reference methods only, diffusion models to come.]} Hedges with and without the constant $A$, before and after reweighting. Reweighting changes the loss of moves by $-0.09$ to $-0.05$ point with a free $A$ and by $-0.04$ to $+0.02$ with $A=0$. With levels and $A=0$ the loss rises, by $0.13$ to $0.33$.}\label{fig:reweighting}\end{figure}
+\begin{figure}[H]\centering\resfig{reweighting}{0.8\linewidth}\caption{Hedges with and without the constant $A$, before and after reweighting. Reweighting changes the loss of moves by $-0.09$ to $-0.05$ point with a free $A$ and by $-0.04$ to $+0.02$ with $A=0$. With levels and $A=0$ the loss rises, by $0.13$ to $0.33$.}\label{fig:reweighting}\end{figure}
 
 \begin{thebibliography}{99}\small\setlength{\itemsep}{1pt}
 \bibitem{han2026} Y.~Han, J.~Y.~Zhang, M.~Torres, F.~Acero, R.~Xu. \emph{Diffusion models for dynamic volatility surface generation and data-driven hedging}. arXiv:2609.13402v4, 2026. Reference code, not copied here: \url{https://github.com/yinbinhan/volatility-surface-simulation}.
