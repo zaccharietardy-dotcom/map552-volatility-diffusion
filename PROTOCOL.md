@@ -194,3 +194,8 @@ does not show that it works there.
    - *Extended at about 17:15*, after a reader objected that this slope alone proves neither point. We subtract the known error from the scenarios
      and count the violations again. We count them for true scenarios with three quote errors instead of one. We also run past moves with A = 0
      (row `historical+a0` of `verdict.csv`): they keep the whole error by construction, so the explanation predicts no visible cost.
+21. **25 December 2026, after all results. The code is shortened, no result changes.** Commit `941838b` holds the version that produced every number of the
+    report. We then removed what only served our long runs on a shared machine (time slots, resumed trainings, checks of old files), an unused sampler,
+    two figures or tables that the report does not use, and three scripts: `select_setting.py` (its rule is now in `sweep.py`), `rng_effect.py` (change 8)
+    and `report_numbers.py`, a list of numbers copied from the other result files. Before and after,
+    `make fast` was run on one CPU and its result files compared: see the README.

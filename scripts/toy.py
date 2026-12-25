@@ -1,4 +1,4 @@
-"""E1. Check the loss and the samplers on a conditional law with a known score.
+"""Check the loss and the sampler on a conditional law with a known score.
 
 The past is an AR(1) path c. Tomorrow is a two-point Gaussian mixture whose centre moves
 with the last value of the path: x | c ~ 1/2 N(c/2 - 1, 0.3^2) + 1/2 N(c/2 + 1, 0.3^2).

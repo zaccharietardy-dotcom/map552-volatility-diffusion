@@ -51,14 +51,13 @@ class GaussianNet(torch.nn.Module):
         return self.mu + gain * (x - a.sqrt() * self.mu)
 
 
-def test_samplers_recover_a_known_gaussian():
+def test_sampler_recovers_a_known_gaussian():
     net = GaussianNet(0.7, 0.5)
     diff = Diffusion(net, 200, 0.008, "x0")
     net.abar = diff.abar
     torch.manual_seed(0)
-    for steps in (None, 50):
-        x = diff.sample(torch.zeros(1, 1, 1), 40_000, steps=steps)
-        assert abs(x.mean() - 0.7) < 0.02 and abs(x.std() - 0.5) < 0.02
+    x = diff.sample(torch.zeros(1, 1, 1), 40_000)
+    assert abs(x.mean() - 0.7) < 0.02 and abs(x.std() - 0.5) < 0.02
 
 
 def test_losses_agree_between_parametrisations():
@@ -138,7 +137,7 @@ def test_pca_var_recovers_linear_dynamics():
 
 
 def test_selection_rule_breaks_ties_by_list_order():
-    from select_setting import select
+    from sweep import select
 
     names = ["a", "b", "c"]
     assert select({"a": 1.009, "b": 1.0, "c": 0.999}, names) == "a"

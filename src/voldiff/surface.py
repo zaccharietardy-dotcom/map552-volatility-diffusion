@@ -12,7 +12,6 @@ M_GRID = np.array([0.6, 0.7, 0.8, 0.9, 0.95, 1.0, 1.05, 1.1, 1.2, 1.3, 1.4])
 TAU_GRID = np.array([1 / 252, 1 / 52, 2 / 52, 1 / 12, 1 / 6, 1 / 4, 1 / 2, 3 / 4, 1.0])
 N_TAU, N_M = TAU_GRID.size, M_GRID.size
 N_GRID = N_TAU * N_M  # 99 points; flat order is tau first, then moneyness
-SHAPE = (N_TAU, N_M)
 
 
 def bs_otm(m, tau, sigma):
@@ -61,7 +60,6 @@ class SurfaceMap:
     """
 
     def __init__(self, p: BatesParams, n_nodes: int = 240, v_min: float = 5e-4, v_max: float = 1.0):
-        self.params = p
         self.log_v = np.linspace(np.log(v_min), np.log(v_max), n_nodes)
         self.table = exact_log_iv(np.exp(self.log_v), p)
         self._spline = CubicSpline(self.log_v, self.table, axis=0)

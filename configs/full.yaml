@@ -2,7 +2,7 @@
 name: full
 data: {n_train: 4600, n_val: 600, n_test: 1200, test_paths: 5, test_seed: 7000, noise: 0.02}
 model: {dim: 256, depth: 8, heads: 4, ff_mult: 2, dropout: 0.1, steps: 200, param: v}
-# variant judged by PROTOCOL.md, chosen by scripts/select_setting.py. base is always reported next to it
+# variant judged by PROTOCOL.md, chosen by scripts/sweep.py. base is always reported next to it
 main: moves
 # base generates tomorrow's surface, moves its change since today, s10 uses the noise offset of the authors' code
 # authors: added on 24 December 2026 (PROTOCOL.md, change 19). Settings of the authors' repository, commit 479a920: output Z0, offset 10,

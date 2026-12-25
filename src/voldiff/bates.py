@@ -124,13 +124,11 @@ def simulate_step(v, rng: np.random.Generator, p: BatesParams, substeps: int = 8
     return log_ret, cur
 
 
-def simulate_path(n_days: int, rng: np.random.Generator, p: BatesParams, v0: float | None = None):
-    """Daily path of length n_days + 1. v0 defaults to a draw from the stationary Gamma law."""
-    if v0 is None:
-        v0 = rng.gamma(p.feller, p.xi**2 / (2 * p.kappa))
+def simulate_path(n_days: int, rng: np.random.Generator, p: BatesParams):
+    """Daily path of length n_days + 1. The first variance is drawn from the stationary Gamma law."""
     v = np.empty(n_days + 1)
     r = np.zeros(n_days + 1)
-    v[0] = v0
+    v[0] = rng.gamma(p.feller, p.xi**2 / (2 * p.kappa))
     for t in range(n_days):
         ret, nxt = simulate_step(np.array([v[t]]), rng, p)
         r[t + 1], v[t + 1] = ret[0], nxt[0]

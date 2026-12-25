@@ -1,6 +1,6 @@
 # Diffusion models for implied-volatility surfaces, checked against a known truth
 
-MAP552 semester project, subject 3b. We reproduce the method of Han, Zhang, Torres, Acero and
+MAP552 semester project, subject 3b, by Yasser Oufqir, Zaccharie Tardy and Eva Tu. We reproduce the method of Han, Zhang, Torres, Acero and
 Xu (2026), *Diffusion models for dynamic volatility surface generation and data-driven hedging*
 ([arXiv:2609.13402](https://arxiv.org/abs/2609.13402)), on a synthetic market whose true
 next-day law is known. We then compare hedges with and without the constant of the hedging
@@ -25,10 +25,10 @@ make lint
 
 | Command | What it does | Time |
 |---|---|---|
-| `make fast` | the whole pipeline in small. It checks the code, its numbers have no meaning | about 7 min on a CPU (5 measured, plus 2 for the drift controls) |
+| `make fast` | the whole pipeline in small. It checks the code, its numbers have no meaning | 7 to 9 min on a CPU |
 | `make full` | everything behind the report, from an empty folder | several hours, with a GPU |
 | `make figures` | every figure and table, from the saved results. The market figures also need `make data` (2 s) | 2 to 6 s per figure |
-| `make report`, `make slides` | the PDF files. A figure that does not exist yet is replaced by a red frame, without any error | under 1 min each |
+| `make report`, `make slides` | the PDF files. | under 1 min each |
 | `make notebook` | runs `notebooks/main.ipynb` and saves its outputs | not timed |
 
 The CPU time was measured on an Apple M4 Max (38 GB) with 4 threads and low priority, stage by stage.
@@ -37,21 +37,57 @@ retained by the rule of PROTOCOL.md. The version that generates the level, as in
 
 The device is chosen automatically: CUDA, then Apple GPU, then CPU. Use `VOLDIFF_DEVICE=cpu` to force one.
 
-An interrupted `make full` continues where it stopped: finished models and scenarios are kept. To start again from zero,
-delete `runs/full/`. Do it too after any change of the code, because saved scenarios are not checked against the code that made them.
+An interrupted `make full` keeps the trained models and the scenarios already written, except those of `sweep.py`. If it
+was stopped while writing a file, delete the last file of `runs/full/` first. To start again from zero, delete `runs/full/`.
+Do it too after any change of the code or of the settings.
 
 ## Where things are
 
 | Path | Content |
 |---|---|
 | `configs/fast.yaml`, `configs/full.yaml` | every setting and every seed |
-| `src/voldiff/` | market (`bates.py`, `surface.py`), model (`model.py`, `diffusion.py`), fine-tuning, hedging, statistics |
-| `scripts/` | known-score experiment, comparison of settings, verdict, controls on the drift (`drift.py`), share of today's quote error kept by the scenarios (`quote_error.py`), jumps of each simulated path (`jumps.py`), figures, list of the numbers quoted in the report (`report_numbers.py`) |
+| `src/voldiff/` | the method, listed below |
+| `scripts/` | one file per experiment, listed below |
 | `runs/<name>/` | data, models and scenarios, not in git |
 | `results/<name>/` | the CSV files behind the figures. `results/full` and `results/toy` are in git |
 | `report/figures/`, `report/tables/` | written by `make figures` |
 
 `make fast` writes its figures to `runs/fast/`, never over those of the report.
+
+The code follows the paper, step by step:
+
+| Step | Paper | File |
+|---|---|---|
+| Simulated market instead of real quotes | | `bates.py`, `surface.py`, `data.py` |
+| Static arbitrage penalty | eq. (1) to (5) | `arbitrage.py` |
+| Conditional diffusion, causal Transformer | Section 2 | `diffusion.py`, `model.py` |
+| Fine-tuning: LoRA, reward, KL | Section 2 | `finetune.py` |
+| Hedge of a straddle by LASSO on scenarios | Section 3, eq. (12) | `hedging.py` |
+| Simple scenarios to compare with | | `baselines.py` |
+| Our extension: reweighted scenarios | | `reweight.py` |
+| Stages of the experiment, statistics | | `pipeline.py`, `metrics.py` |
+
+| Script | Result |
+|---|---|
+| `toy.py` | loss and sampler checked on a law with a known score |
+| `sweep.py` | choice of the setting on the validation path |
+| `verdict.py` | the four questions of PROTOCOL.md, yes or no |
+| `checks.py` | isolated numbers of the report |
+| `drift.py`, `quote_error.py` | two controls: a known drift, today's quote error |
+| `jumps.py` | number of jumps of each simulated path |
+| `figures.py` | every figure and table |
+
+## What differs from the paper
+
+- **Data.** A simulated market instead of the S&P 500 options, so that the true law of tomorrow is known.
+- **Network.** One token per day. The paper also describes attention between the points of the grid.
+- **Main model.** It generates the change of the surface since today and outputs `v`, with a small last noise level (`s = 0.008`). The levels
+  version and the authors' settings (output `Z0`, `s = 10`, 1000 passes) are trained next to it.
+- **Training.** 6000 steps, four noise draws per window, averaged weights, clipped gradients, warm-up then cosine decay of the learning rate.
+- **Fine-tuning.** One generated day after a true past, instead of a whole generated window. 200 updates. The KL is averaged over the coordinates.
+- **Hedging.** As in the authors' code: the penalty `alpha` is chosen on the first day among 0.01, 0.02, ..., 0.20, and the delta-vega ratio is
+  frozen above 10. Ours: the main loss counts both tails. The one-day error of the paper and its three VaR levels are in `results/full/hedging.csv`.
+- **Not done.** VolGAN, and moneyness levels next to 1.
 
 ## Data
 
@@ -68,5 +104,7 @@ and rounding, so another GPU, or a CPU, trains slightly different models. Expect
 The simulated market and the reference hedges do not use the GPU. Recomputed on the CPU, delta, delta-vega and Gaussian scenarios
 gave the figures of `results/full/hedging.csv`, to the two decimals printed.
 
-One result cannot be rebuilt by `make full`: the effect of the random generator bug (PROTOCOL.md, change 8). It needs the
-three discarded models, trained with commit `c6892e9`, then `python scripts/rng_effect.py FOLDER`.
+The results of the report were computed before the code was shortened (commit `941838b`). The short version gives the same files as the long
+one on `make fast`, to the last digit, with `VOLDIFF_DEVICE=cpu OMP_NUM_THREADS=4` (PROTOCOL.md, change 21). Another number of threads
+changes about the eighth digit. One file cannot be rebuilt: `results/full/rng_effect.csv`, the effect of a bug
+corrected on 23 December (change 8). Its script is in the history, at the same commit.

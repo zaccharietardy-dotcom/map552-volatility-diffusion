@@ -1,4 +1,4 @@
-"""Discrete Ornstein-Uhlenbeck (DDPM) diffusion: schedule, training loss, samplers.
+"""Discrete Ornstein-Uhlenbeck (DDPM) diffusion: schedule, training loss, sampler.
 
 Forward:  x_k = sqrt(abar_k) x_0 + sqrt(1 - abar_k) eps,   k = 0, ..., K-1.
 The network output is read as x_0 or as v = sqrt(abar) eps - sqrt(1 - abar) x_0. In both
@@ -11,7 +11,6 @@ from __future__ import annotations
 import copy
 import math
 import os
-import time
 
 import numpy as np
 import torch
@@ -71,28 +70,14 @@ class Diffusion(nn.Module):
         return (self.abar[k][..., None] * (out - target) ** 2).mean()
 
     @torch.no_grad()
-    def sample(self, past, n: int, steps: int | None = None, final_noise: bool = False):
-        """Draw n scenarios per history. steps < K uses the deterministic DDIM sampler.
-
-        final_noise adds back the smallest noise level after the last step. The standard
-        sampler returns E[x_0 | x_1], which removes any detail below that level.
-        """
+    def sample(self, past, n: int):
+        """Draw n scenarios per history with the reverse chain. The last step returns E[x_0 | x_1]."""
         cache, b, d = self.net.encode(past), past.shape[0], past.shape[2]
         x = torch.randn(b, n, d, device=past.device)
-        grid = range(self.steps) if steps is None or steps >= self.steps else (
-            sorted({round(i) for i in np.linspace(0, self.steps - 1, steps)}))
-        ks = list(reversed(list(grid)))
-        for i, j in enumerate(ks):
-            k = torch.full((b, n), j, device=past.device)
-            x0 = self.predict_x0(x, k, cache)
-            if i == len(ks) - 1:
-                x = x0
-            elif len(ks) == self.steps:
-                x = self.c0[j] * x0 + self.ck[j] * x + self.post_std[j] * torch.randn_like(x)
-            else:
-                eps = (x - self.sqrt_abar[j] * x0) / self.sigma[j]
-                x = self.sqrt_abar[ks[i + 1]] * x0 + self.sigma[ks[i + 1]] * eps
-        return x + self.sigma[0] * torch.randn_like(x) if final_noise else x
+        for j in reversed(range(self.steps)):
+            x0 = self.predict_x0(x, torch.full((b, n), j, device=past.device), cache)
+            x = self.c0[j] * x0 + self.ck[j] * x + self.post_std[j] * torch.randn_like(x) if j > 0 else x0
+        return x
 
 
 def device() -> torch.device:
@@ -100,13 +85,6 @@ def device() -> torch.device:
     if name := os.environ.get("VOLDIFF_DEVICE"):
         return torch.device(name)
     return torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
-
-
-def atomic_save(obj, path) -> None:
-    """Write next to path, then rename. An interrupted run never leaves a broken file."""
-    tmp = path.with_name(path.name + ".tmp")
-    torch.save(obj, tmp)
-    os.replace(tmp, path)
 
 
 def lr_at(step: int, total: int, lr: float, warmup: float = 0.05, floor: float = 0.01) -> float:
@@ -117,81 +95,47 @@ def lr_at(step: int, total: int, lr: float, warmup: float = 0.05, floor: float =
     return lr * (floor + (1 - floor) * 0.5 * (1 + math.cos(math.pi * (step - w) / max(1, total - w))))
 
 
-def check_same(saved: dict, now: dict, path) -> None:
-    """Refuse to continue or reuse a file made with other settings."""
-    if saved != now:
-        raise ValueError(f"{path} was made with other settings. Move it away first.\n saved: {saved}\n now:   {now}")
+def train(diff: Diffusion, past, target, val, cfg: dict, log=print) -> list:
+    """AdamW with averaged weights. Returns the history: (step, training loss, validation loss).
 
-
-def stalled(history, patience) -> bool:
-    """True if the validation loss has not improved during the last patience steps."""
-    if not patience or not history:
-        return False
-    return history[-1][0] - min(history, key=lambda h: h[2])[0] >= patience
-
-
-def train(diff: Diffusion, past, target, val, cfg: dict, path, log=print, max_seconds: float = math.inf):
-    """AdamW with weight averaging and validation-based model selection (or the last weights, with keep: last).
-
-    Checkpoints every eval_every steps and resumes from path, so a long run can be split
-    into short slots on a shared machine. Returns True once training is complete.
+    diff ends with the averaged weights of the lowest validation loss, or with the last ones if cfg says keep: last.
+    With patience, training stops when the validation loss has not improved during that many steps.
     """
     dev = next(diff.parameters()).device
-    past, target = torch.as_tensor(past).to(dev), torch.as_tensor(target).to(dev)
-    v_past, v_target = (torch.as_tensor(a).to(dev) for a in val)
-    opt = torch.optim.AdamW(diff.parameters(), lr=cfg["lr"], weight_decay=cfg.get("weight_decay", 0.01))
+    past, target, v_past, v_target = (torch.as_tensor(a).to(dev) for a in (past, target, *val))
+    opt = torch.optim.AdamW(diff.parameters(), lr=cfg["lr"], weight_decay=0.01)
     ema = copy.deepcopy(diff).eval()
-    state = {"step": 0, "best": math.inf, "history": []}
-    if path.exists():
-        ck = torch.load(path, map_location=dev, weights_only=False)
-        check_same(ck["cfg"], cfg, path)
-        state = ck["state"]
-        if state["step"] >= cfg["steps"] or stalled(state["history"], cfg.get("patience")):
-            diff.load_state_dict(ck["best_model"])
-            return True
-        diff.load_state_dict(ck["model"]), ema.load_state_dict(ck["ema"]), opt.load_state_dict(ck["opt"])
-        best_model = ck["best_model"]
-    else:
-        best_model = {k: v.clone() for k, v in diff.state_dict().items()}
-    # One seed per evaluation interval. torch.get_rng_state only covers the CPU, so saving and restoring the
-    # state would replay the same GPU draws after each evaluation. This also makes a resumed run
-    # identical to an uninterrupted one.
-    reseed = lambda: torch.manual_seed(1_000_003 * (cfg["seed"] + 1) + state["step"])
-    reseed()
-    t0, running = time.time(), 0.0
-    while state["step"] < cfg["steps"]:
-        diff.train()
+    history, running, best, best_step = [], 0.0, math.inf, 0
+    # The generator is seeded again after each evaluation, which uses a noise of its own, always the same.
+    reseed = lambda step: torch.manual_seed(1_000_003 * (cfg["seed"] + 1) + step)
+    reseed(0)
+    diff.train()
+    for step in range(1, cfg["steps"] + 1):
         for g in opt.param_groups:
-            g["lr"] = lr_at(state["step"], cfg["steps"], cfg["lr"], cfg.get("warmup", 0.05), cfg.get("lr_floor", 0.01))
+            g["lr"] = lr_at(step - 1, cfg["steps"], cfg["lr"], cfg.get("warmup", 0.05), cfg.get("lr_floor", 0.01))
         i = torch.randint(0, len(target), (cfg["batch"],), device=dev)
-        loss = diff.loss(past[i], target[i], cfg.get("copies", 4))
+        loss = diff.loss(past[i], target[i], cfg["copies"])
         opt.zero_grad(set_to_none=True)
         loss.backward()
         nn.utils.clip_grad_norm_(diff.parameters(), 1.0)
         opt.step()
-        state["step"] += 1
-        decay = min(cfg.get("ema", 0.999), (1 + state["step"]) / (10 + state["step"]))
+        running += loss.detach()
         with torch.no_grad():
             for a, b in zip(ema.parameters(), diff.parameters()):
-                a.lerp_(b, 1 - decay)
-        running += loss.detach()
-        if state["step"] % cfg["eval_every"] == 0 or state["step"] == cfg["steps"]:
-            torch.manual_seed(12345)  # same noise at each evaluation
-            with torch.no_grad():
-                vl = float(np.mean([ema.loss(v_past, v_target, 8).item() for _ in range(4)]))
-            reseed()
-            state["history"].append((state["step"], float(running) / cfg["eval_every"], vl))
-            running = 0.0
-            if vl < state["best"] or cfg.get("keep") == "last":
-                state["best"] = min(vl, state["best"])
-                best_model = {k: v.clone() for k, v in ema.state_dict().items()}
-            atomic_save({"state": state, "model": diff.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(),
-                         "best_model": best_model, "cfg": cfg}, path)
-            s, tr, vl = state["history"][-1]
-            log(f"step {s:6d}  train {tr:.4f}  val {vl:.4f}  best {state['best']:.4f}  {time.time() - t0:.0f}s")
-            if stalled(state["history"], cfg.get("patience")):
-                break
-            if time.time() - t0 > max_seconds and state["step"] < cfg["steps"]:
-                return False
-    diff.load_state_dict(best_model)
-    return True
+                a.lerp_(b, 1 - min(cfg["ema"], (1 + step) / (10 + step)))
+        if step % cfg["eval_every"] and step < cfg["steps"]:
+            continue
+        torch.manual_seed(12345)
+        with torch.no_grad():
+            v = float(np.mean([ema.loss(v_past, v_target, 8).item() for _ in range(4)]))
+        reseed(step)
+        history.append((step, float(running) / cfg["eval_every"], v))
+        running = 0.0
+        log(f"step {step:6d}  train {history[-1][1]:.4f}  val {v:.4f}")
+        if v < best or cfg.get("keep") == "last":
+            best, best_step = min(v, best), step
+            weights = copy.deepcopy(ema.state_dict())
+        if step - best_step >= cfg.get("patience", math.inf):
+            break
+    diff.load_state_dict(weights)
+    return history

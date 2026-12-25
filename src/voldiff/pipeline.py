@@ -1,7 +1,7 @@
 """Experiment stages. Usage: python -m voldiff.pipeline STAGE --config configs/fast.yaml
 
 Order: data, then for each model train (and finetune), sample, then evaluate.
-Everything random is seeded from the configuration. Heavy outputs go to runs/<name>/,
+Everything random is seeded from the configuration. Trained models and scenarios that already exist are kept. Heavy outputs go to runs/<name>/,
 the small CSV files behind the report go to results/<name>/.
 """
 
@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import time
 from dataclasses import asdict
 from pathlib import Path
 
@@ -34,7 +33,7 @@ from .data import (
     true_scenarios,
     windows,
 )
-from .diffusion import Diffusion, atomic_save, check_same, device, train
+from .diffusion import Diffusion, device, train
 from .finetune import finetune, merge_lora
 from .hedging import N_DAYS, Backtest
 from .metrics import ERROR_Q, LOSS_Q, crps, episode_bootstrap, error_stats, loss_stats, w1
@@ -101,11 +100,6 @@ class Run:
             w[k] = (windows(sc.transform(x))[0], tm.encode(x[HISTORY:], today), today)
         return sc, tm, w
 
-    def settings(self, variant: str, part: str) -> dict:
-        """Everything that defines a saved model, compared before any file is reused."""
-        v = {k: x for k, x in self.cfg["variants"][variant].items() if k not in ("model", "train")}
-        return {"model": self.part("model", variant), "variant": v, "data": self.cfg["data"]} | self.part(part, variant)
-
     def part(self, name: str, variant: str) -> dict:
         """Section of the configuration, with the changes made by the variant if there are any."""
         return self.cfg[name] | self.cfg["variants"][variant].get(name, {})
@@ -126,46 +120,43 @@ class Run:
         diff.load_state_dict(ck["best_model"])
         return diff.to(device()).eval()
 
-    def train(self, tag: str, max_seconds: float):
+    def save(self, tag: str, diff, history, columns, name: str):
+        torch.save({"best_model": diff.state_dict()}, self.path(tag))
+        pd.DataFrame(history, columns=columns).to_csv(self.out / f"{name}_{tag}.csv", index=False)
+
+    def train(self, tag: str):
+        """tag = base_0: variant, then seed."""
+        if self.path(tag).exists():
+            return
         variant, seed = tag.split("_")
         torch.manual_seed(int(seed))
         _, _, w = self.scaled(variant)
-        cfg = self.settings(variant, "train") | {"seed": int(seed)}
         diff = self.build(variant).to(device())
-        done = train(diff, *w["train"][:2], w["val"][:2], cfg, self.path(tag), max_seconds=max_seconds)
-        hist = torch.load(self.path(tag), map_location="cpu", weights_only=False)["state"]["history"]
-        pd.DataFrame(hist, columns=["step", "train", "val"]).to_csv(self.out / f"loss_{tag}.csv", index=False)
-        print("complete" if done else "partial")
-        return done
+        history = train(diff, *w["train"][:2], w["val"][:2], self.part("train", variant) | {"seed": int(seed)})
+        self.save(tag, diff, history, ["step", "train", "val"], "loss")
 
-    def finetune(self, tag: str, max_seconds: float):
-        """tag = base_0_ft-physical, base_0_ft-standardised, ..."""
+    def finetune(self, tag: str):
+        """tag = base_0_ft-physical or base_0_ft-standardised."""
+        if self.path(tag).exists():
+            return
         base, space = tag.split("_ft-")
         variant, seed = base.split("_")
         _, tm, w = self.scaled(variant)
-        cfg = self.settings(variant, "finetune") | {"train": self.part("train", variant), "seed": int(seed), "reward_space": space}
-        if self.path(tag).exists():
-            check_same(torch.load(self.path(tag), map_location="cpu", weights_only=False)["cfg"], cfg, self.path(tag))
-            return True
         past, _, today = w["train"]
-        model, hist, done = finetune(self.load(base), past, tm.anchor(today), tm.scaler.mean, tm.scaler.std, cfg,
-                                     self.dir / f"{tag}.partial.pt", max_seconds=max_seconds)
-        pd.DataFrame(hist, columns=["step", "penalty", "kl"]).to_csv(self.out / f"ft_{tag}.csv", index=False)
-        if done:
-            merge_lora(model.net)
-            atomic_save({"best_model": model.state_dict(), "cfg": cfg}, self.path(tag))
-        print("complete" if done else "partial")
-        return done
+        model, history = finetune(self.load(base), past, tm.anchor(today), tm.scaler.mean, tm.scaler.std,
+                                  self.cfg["finetune"] | {"seed": int(seed), "reward_space": space})
+        merge_lora(model.net)
+        self.save(tag, model, history, ["step", "penalty", "kl"], "ft")
 
     @torch.no_grad()
-    def draw(self, diff, variant: str, ret, log_iv, days, n: int, steps: int | None = None):
+    def draw(self, diff, variant: str, ret, log_iv, days, n: int):
         """n scenarios for the day after each of days, given observed returns and surfaces."""
         sc, tm, _ = self.scaled(variant)
         x, r, s = to_state(ret, log_iv), [], []
         z = sc.transform(x)
         for d in np.array_split(days, max(1, math.ceil(len(days) / self.cfg["sample"]["batch"]))):
             past = np.stack([z[t - HISTORY + 1 : t + 1] for t in d])
-            out = diff.sample(torch.as_tensor(past).to(device()), n, steps).cpu().numpy()
+            out = diff.sample(torch.as_tensor(past).to(device()), n).cpu().numpy()
             a, c = from_state(tm.decode(out, x[d][:, None]))
             r.append(a.astype(np.float32)), s.append(c.astype(np.float32))
         return np.concatenate(r), np.concatenate(s)
@@ -187,29 +178,18 @@ class Run:
 
     # ---- scenarios --------------------------------------------------------------------
     @torch.no_grad()
-    def sample(self, tag: str, max_seconds: float, steps: int | None = None):
-        """Next-day scenarios for every test date with a full history. 2n draws per date.
-
-        One file per test path. Existing files are kept, so the stage can be resumed.
-        """
-        s, diff = self.cfg["sample"], self.load(tag)
-        steps, t0 = steps or s.get("steps"), time.time()
-        name = tag if steps == s.get("steps") else f"{tag}@{steps}"
+    def sample(self, tag: str):
+        """Next-day scenarios for every test date with a full history. 2n draws per date, one file per test path."""
+        diff = self.load(tag)
         for i, mk in enumerate(self.tests()):
-            file = self.dir / f"scen_{name}_{i}.npz"
+            file = self.dir / f"scen_{tag}_{i}.npz"
             if file.exists():
                 continue
-            if time.time() - t0 > max_seconds:
-                print("partial")
-                return False
             torch.manual_seed(777 + i)
             days = np.arange(HISTORY - 1, len(mk.ret) - 1)
-            r, x = self.draw(diff, tag.split("_")[0], mk.ret, mk.noisy, days, 2 * s["n"], steps)
-            tmp = file.with_suffix(".tmp.npz")
-            np.savez(tmp, ret=r, log_iv=x)
-            tmp.replace(file)
-            print("sampled", name, i, f"{time.time() - t0:.0f}s", flush=True)
-        return True
+            r, x = self.draw(diff, tag.split("_")[0], mk.ret, mk.noisy, days, 2 * self.cfg["sample"]["n"])
+            np.savez(file, ret=r, log_iv=x)
+            print("sampled", tag, i, flush=True)
 
     @torch.no_grad()
     def rollout(self, tag: str, days: int = 20, paths: int = 64):
@@ -341,23 +321,15 @@ def main():
     ap.add_argument("stage", choices=["data", "train", "finetune", "sample", "rollout", "law", "hedge", "table"])
     ap.add_argument("--config", default="configs/fast.yaml")
     ap.add_argument("--tags", nargs="*", default=[])
-    ap.add_argument("--steps", type=int)
-    ap.add_argument("--max-seconds", type=float, default=float("inf"))
     a = ap.parse_args()
-    run, t0 = Run(a.config), time.time()
+    stage = getattr(Run(a.config), a.stage)
     if a.stage in ("data", "table"):
-        getattr(run, a.stage)()
+        stage()
     elif a.stage == "law":
-        run.law(a.tags)
+        stage(a.tags)
     else:
         for tag in a.tags:
-            if a.stage in ("train", "finetune", "sample"):
-                extra = (a.steps,) if a.stage == "sample" else ()
-                left = a.max_seconds - (time.time() - t0)  # one budget for all tags
-                if left <= 0 or not getattr(run, a.stage)(tag, left, *extra):
-                    raise SystemExit(75)  # partial: run the same command again to resume
-            else:
-                getattr(run, a.stage)(tag)
+            stage(tag)
 
 
 if __name__ == "__main__":

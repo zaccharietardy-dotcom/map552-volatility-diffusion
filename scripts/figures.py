@@ -334,24 +334,8 @@ def sweep(run):
     save(fig, "sweep")
 
 
-def loss(run):
-    """Training and validation loss of every pretrained model."""
-    files = sorted(run.out.glob("loss_*.csv"))
-    fig, ax = plt.subplots(figsize=(4.6, 2.6))
-    seen = set()
-    for f in files:
-        t, fam = pd.read_csv(f), family(f.stem.removeprefix("loss_"))
-        for col, ls in (("train", ":"), ("val", "-")):
-            key = f"{LABEL[fam]}, {'training' if col == 'train' else 'validation'}"
-            ax.plot(t.step, t[col], ls, color=COLOR[fam], lw=1.4, label=None if key in seen else key)
-            seen.add(key)
-    ax.set(xlabel="step", ylabel="noise-prediction error", yscale="log")
-    ax.legend(loc="center left", bbox_to_anchor=(1, 0.5))
-    save(fig, "loss")
-
-
 def tables(run):
-    """LaTeX tables: hedging (Table 1), distance to the true law, static arbitrage."""
+    """LaTeX table of the hedging losses (Table 1)."""
     TAB.mkdir(parents=True, exist_ok=True)
     w, c, rows = hedging_rows(run), hedging_rows(run, "cumulative"), []
 
@@ -368,29 +352,10 @@ def tables(run):
             r"Method & Runs & \multicolumn{2}{c}{95\%} & \multicolumn{2}{c}{99\%} & \multicolumn{2}{c}{5\%} & \multicolumn{2}{c}{1\%} & Std & Costs \\")
     body = [r"\begin{tabular}{lrrlrlrlrlrr}", r"\toprule", head, r"\midrule", *rows, r"\bottomrule", r"\end{tabular}"]
     (TAB / "hedging.tex").write_text("\n".join(body) + "\n")
-    t = pd.read_csv(run.out / "law.csv")
-    t["fam"] = t.model.map(family)
-    g = t.groupby(["fam", "feature"])[["w1", "abs_bias", "sd_ratio"]].mean().unstack()
-    feats = {"return": "Return", "atm_1m": "ATM 1m", "atm_1y": "ATM 1y", "skew_1m": "Skew 1m"}
-    fams = [f for f in ("true-redraw", "historical", "pca-var", "base", "moves", "ft-physical", "ft-standardised", "moves-ft-physical", "moves-ft-standardised", "s10", "authors") if f in g.index]
-    rows = [" & ".join([LABEL[f]] + [f"{g.loc[f, (s, k)]:.2f}" for k in feats for s in ("w1", "sd_ratio")]) + r" \\" for f in fams]
-    top = " & " + " & ".join(rf"\multicolumn{{2}}{{c}}{{{v}}}" for v in feats.values()) + r" \\"
-    body = [r"\begin{tabular}{l" + "rr" * len(feats) + "}", r"\toprule", top, " & " + " & ".join([r"$W_1$ & sd"] * len(feats)) + r" \\",
-            r"\midrule", *rows, r"\bottomrule", r"\end{tabular}"]
-    (TAB / "law.tex").write_text("\n".join(body) + "\n")
-    a = pd.read_csv(run.out / "arbitrage.csv")
-    a["fam"] = a.model.map(family)
-    g = a.groupby("fam").mean(numeric_only=True)
-    fams = [f for f in ("training", *fams) if f in g.index]
-    rows = [" & ".join([LABEL[f]] + [f"{100 * g.loc[f, f'frequency_{c}']:.1f}" for c in ("l1", "l2", "l3")]
-                       + [f"{1000 * g.loc[f, ['mean_l1', 'mean_l2', 'mean_l3']].sum():.2f}"]) + r" \\" for f in fams]
-    body = [r"\begin{tabular}{lrrrr}", r"\toprule", r"Surfaces & $\ell_1$ (\%) & $\ell_2$ (\%) & $\ell_3$ (\%) & mean $L\times10^3$ \\",
-            r"\midrule", *rows, r"\bottomrule", r"\end{tabular}"]
-    (TAB / "arbitrage.tex").write_text("\n".join(body) + "\n")
     print("saved tables")
 
 
-ALL = {f.__name__: f for f in (toy, for_slides, market, trajectory, rollout, law, arbitrage, hedging, reweighting, drift, sweep, loss, tables)}
+ALL = {f.__name__: f for f in (toy, for_slides, market, trajectory, rollout, law, arbitrage, hedging, reweighting, drift, sweep, tables)}
 
 
 def main():

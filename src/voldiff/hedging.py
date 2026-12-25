@@ -12,7 +12,7 @@ import numpy as np
 
 from .bates import DT, BatesParams, price
 from .reweight import entropic_weights
-from .surface import bs_delta_vega, bs_price, interp_vol
+from .surface import bs_delta_vega, bs_price, implied_vol, interp_vol
 
 S0 = 3000.0
 N_DAYS = 21
@@ -204,8 +204,6 @@ class Backtest:
 
     def run_greeks(self, vega: bool):
         """Black-Scholes delta, or delta-vega with the at-the-money call, at market vols."""
-        from .surface import implied_vol
-
         phis, prev = [], 0.0
         for j in range(N_DAYS):
             tau, x = (N_DAYS - j) * DT, self.x[:, j]

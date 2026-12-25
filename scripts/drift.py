@@ -5,12 +5,11 @@
 2. Known drift. We add d times the daily standard deviation to the index return of every scenario, and hedge
    with and without A, with and without reweighting.
 
-Usage: python scripts/drift.py run --path 0 [--config configs/full.yaml], for every test path, then
-       python scripts/drift.py table. Finished parts are kept. The rules are in PROTOCOL.md, change 16.
+Usage: python scripts/drift.py [--config configs/full.yaml]. Writes results/<name>/drift.csv.
+The rules are in PROTOCOL.md, change 16.
 """
 
 import argparse
-import time
 
 import numpy as np
 import pandas as pd
@@ -29,32 +28,29 @@ def name(quotes, d, option):
     return f"{quotes}_{d:g}{option}"
 
 
-def one_path(run, i, end):
-    mk, n = run.market(f"test{i}"), run.cfg["sample"]["n"]
-    starts = np.arange(HISTORY, len(mk.ret) - N_DAYS, N_DAYS)
-    for quotes, d, option in CASES:
-        f = run.dir / f"drift_{name(quotes, d, option)}_{i}.npy"
-        if f.exists():
-            continue
-        if time.time() > end:
-            raise SystemExit(75)
-        t0, noise = time.time(), run.noise if quotes == "noisy" else 0.0
+def worst_side_loss(run, quotes, drift, option):
+    """Loss (episodes, straddles, days) of the hedge computed with the true law plus a drift."""
+    out, n, noise = [], run.cfg["sample"]["n"], run.noise if quotes == "noisy" else 0.0
+    reweighted, intercept = OPTIONS[option]
+    for i, mk in enumerate(run.tests()):
+        starts = np.arange(HISTORY, len(mk.ret) - N_DAYS, N_DAYS)
         rng = np.random.default_rng([4000, i, sum(map(ord, "oracle"))])  # the draws of the reference "oracle"
 
-        def scenarios(day, rng=rng, noise=noise, d=d):
+        def scenarios(day, mk=mk, rng=rng):
             ret, x, _ = true_scenarios(mk.v[day], 2 * n, rng, noise, run.p, run.smap)
-            return ret + d * ret.std(1, keepdims=True), x
+            return ret + drift * ret.std(1, keepdims=True), x
 
-        rw, intercept = OPTIONS[option]
         bt = Backtest(mk.ret, mk.v, mk.noisy if quotes == "noisy" else mk.clean, starts, run.p, noise)
-        r = bt.run_generator(scenarios, False, n, run.cfg["eval"]["eta"] if rw else None, intercept)
-        np.save(f, r["worst"].reshape(len(starts), len(bt.m0s), -1))
-        print(f.stem, f"{time.time() - t0:.0f}s", flush=True)
+        r = bt.run_generator(scenarios, False, n, run.cfg["eval"]["eta"] if reweighted else None, intercept)
+        out.append(r["worst"].reshape(len(starts), len(bt.m0s), -1))
+    return np.concatenate(out)
 
 
-def table(run):
-    paths = range(run.cfg["data"]["test_paths"])
-    loss = {name(*c): np.concatenate([np.load(run.dir / f"drift_{name(*c)}_{i}.npy") for i in paths]) for c in CASES}
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", default="configs/full.yaml")
+    run = Run(ap.parse_args().config)
+    loss = {name(*c): worst_side_loss(run, *c) for c in CASES}
     with np.load(run.dir / "hedge_oracle.npz") as z:  # same draws, same quotes: must be the reference itself
         assert np.allclose(z["worst"], loss["noisy_0"]), "the case without drift is not the reference 'oracle'"
     boot = episode_bootstrap(loss, run.cfg["eval"]["n_boot_main"], np.random.default_rng(6000), LOSS_Q)
@@ -73,20 +69,6 @@ def table(run):
     t = pd.DataFrame(rows)
     t.to_csv(run.out / "drift.csv", index=False, float_format="%.5g")
     print(t.round(2).to_string())
-
-
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", choices=["run", "table"])
-    ap.add_argument("--config", default="configs/full.yaml")
-    ap.add_argument("--path", type=int, nargs="*", help="test paths, all by default")
-    ap.add_argument("--max-seconds", type=float, default=float("inf"))
-    a = ap.parse_args()
-    run, end = Run(a.config), time.time() + a.max_seconds
-    if a.stage == "table":
-        return table(run)
-    for i in a.path if a.path else range(run.cfg["data"]["test_paths"]):
-        one_path(run, i, end)
 
 
 if __name__ == "__main__":

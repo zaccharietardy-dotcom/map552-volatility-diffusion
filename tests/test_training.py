@@ -12,7 +12,7 @@ from voldiff.finetune import LoRALinear, finetune, merge_lora
 from voldiff.model import Denoiser
 from voldiff.surface import N_GRID
 
-CFG = {"lr": 1e-3, "steps": 12, "batch": 8, "eval_every": 4, "seed": 0, "ema": 0.9}
+CFG = {"lr": 1e-3, "steps": 12, "batch": 8, "copies": 4, "eval_every": 4, "seed": 0, "ema": 0.9}
 
 
 def tiny(steps=4):
@@ -31,44 +31,36 @@ def gap(a, b):
     return max(float((a[k] - b[k]).abs().max()) for k in a)
 
 
-def test_batches_differ_between_evaluation_intervals_and_seeds(data, tmp_path, monkeypatch):
+def test_batches_differ_between_evaluation_intervals_and_seeds(data, monkeypatch):
     seen, loss = [], Diffusion.loss
 
-    def spy(self, past, x0, copies=4):
+    def spy(self, past, x0, copies):
         if self.training:
             seen.append(tuple(past[:, 0, 0].tolist()))
         return loss(self, past, x0, copies)
 
-    # A GPU generator ignores the CPU state functions. Neutralising them reproduces that case.
-    monkeypatch.setattr(torch, "set_rng_state", lambda s: None)
     monkeypatch.setattr(Diffusion, "loss", spy)
     for seed in (0, 1):
-        train(tiny(), *data, (data[0][:8], data[1][:8]), CFG | {"seed": seed}, tmp_path / f"{seed}.pt", lambda *a: None)
+        train(tiny(), *data, (data[0][:8], data[1][:8]), CFG | {"seed": seed}, lambda *a: None)
     assert len(set(seen)) == 2 * CFG["steps"]
 
 
-def test_resumed_training_equals_uninterrupted_training(data, tmp_path):
-    val, quiet = (data[0][:8], data[1][:8]), lambda *a: None
-    whole = tiny()
-    assert train(whole, *data, val, CFG, tmp_path / "a.pt", quiet)
-    slots = 0
-    while True:
-        parts, slots = tiny(), slots + 1
-        if train(parts, *data, val, CFG, tmp_path / "b.pt", quiet, max_seconds=0):
-            break
-    assert slots == 3 and gap(whole, parts) == 0
-    with pytest.raises(ValueError, match="other settings"):
-        train(tiny(), *data, val, CFG | {"lr": 1.0}, tmp_path / "a.pt", quiet)
+def test_training_keeps_the_best_weights_or_the_last_ones(data):
+    val, best, last = (data[0][:8], data[1][:8]), tiny(), tiny()
+    history = train(best, *data, val, CFG | {"lr": 1.0}, lambda *a: None)  # a huge step makes the loss go up
+    assert history == train(last, *data, val, CFG | {"lr": 1.0, "keep": "last"}, lambda *a: None)
+    assert [h[0] for h in history] == [4, 8, 12]
+    assert (gap(best, last) == 0) == (min(history, key=lambda h: h[2]) == history[-1])
 
 
-def test_finetuning_only_moves_lora_and_is_reproducible(data, tmp_path):
-    base, cfg = tiny(), {"steps": 3, "batch": 4, "copies": 2, "lr": 1e-2, "kl_weight": 0.1, "rank": 2, "seed": 0}
+def test_finetuning_only_moves_lora_and_is_reproducible(data):
+    base, cfg = tiny(), {"steps": 3, "batch": 4, "copies": 2, "lr": 1e-2, "kl_weight": 0.1, "rank": 2, "seed": 0, "reward_space": "physical"}
     torch.nn.init.normal_(base.net.head[-1].weight, std=0.05)
     last, mean, std = np.zeros((500, STATE_DIM)), np.full(STATE_DIM, -1.5), np.full(STATE_DIM, 0.2)
     out = []
     for j in range(2):
         torch.manual_seed(j)  # the ambient random state must not matter
-        out.append(finetune(base, data[0], last, mean, std, cfg, tmp_path / f"{j}.pt", lambda *a: None)[0])
+        out.append(finetune(base, data[0], last, mean, std, cfg, lambda *a: None)[0])
     assert gap(*out) == 0
     before = base.state_dict()
     for k, v in out[0].state_dict().items():
